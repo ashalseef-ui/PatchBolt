@@ -1,0 +1,223 @@
+static partial class RemoteJobs
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    class NetResource { public int Scope, Type = 1, DisplayType, Usage; public string Local, Remote, Comment, Provider; }
+    [DllImport("mpr.dll", CharSet = CharSet.Unicode)] static extern int WNetAddConnection2(NetResource r, string pass, string user, int flags);
+    [DllImport("mpr.dll", CharSet = CharSet.Unicode)] static extern int WNetCancelConnection2(string name, int flags, bool force);
+
+    static string LoadScript(string name)
+    {
+        using var r = new StreamReader(typeof(App).Assembly.GetManifestResourceStream(name + ".ps1"));
+        return r.ReadToEnd();
+    }
+
+    // Only administrators and Windows itself may read the folder (a job file can hold a site token)
+    static void MakePrivate(string dir)
+    {
+        var acl = new DirectorySecurity();
+        acl.SetAccessRuleProtection(true, false);
+        foreach (var who in new[] { WellKnownSidType.BuiltinAdministratorsSid, WellKnownSidType.LocalSystemSid })
+            acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(who, null), FileSystemRights.FullControl,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        new DirectoryInfo(dir).SetAccessControl(acl);
+    }
+
+    // Held while working on a PC, so a second PatchKit cannot delete or replace files. Windows removes it when closed.
+    static FileStream LockPc(string dir)
+    {
+        try { return new FileStream(Path.Combine(dir, "console.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
+        catch (IOException) { throw new Exception("Another " + App.Name + " is working on this PC. Try again later"); }
+    }
+
+    // Copies a script to the PC, runs it as SYSTEM and returns its JSON result
+    static async Task<string> Remote(string host, string job, string script, Action<string> prepare, int minutes, bool stoppable, CancellationToken ct)
+    {
+        App.Status(host, "Connecting...");
+        Logger.Log(host, $"Remote {job}: connecting on port 445");
+        ct.ThrowIfCancellationRequested();
+        try { using var tcp = new TcpClient(); await tcp.ConnectAsync(host, 445, ct).AsTask().WaitAsync(TimeSpan.FromSeconds(5), ct); }
+        catch (TimeoutException) { throw new TimeoutException("No answer. The PC is off, asleep, not on this network, or a firewall blocks port 445."); }
+        var share = $@"\\{host}\ADMIN$";
+        int rc = WNetAddConnection2(new NetResource { Remote = share }, Session.User == "" ? null : Session.Pass, Session.User == "" ? null : Session.User, 0);
+        if (rc != 0 && rc != 1219) throw new Win32Exception(rc);
+        bool clean = false;   // true when nothing of ours is running, so the PC can be tidied
+        bool installStarted = false;
+        FileStream held = null;
+        try
+        {
+            dynamic ts = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
+            if (Session.User == "") ts.Connect(host);
+            else { var p = Session.User.Split('\\'); ts.Connect(host, p[^1], p.Length > 1 ? p[0] : "", Session.Pass); }
+            dynamic root = ts.GetFolder("\\");
+            var dir = Path.Combine(share, "PatchKit");
+            Database.Sql("INSERT OR IGNORE INTO cleanup VALUES(@p0)", host);
+            Directory.CreateDirectory(dir);
+            MakePrivate(dir);
+            held = LockPc(dir);
+            foreach (dynamic t in root.GetTasks(1))
+                if (((string)t.Name).StartsWith("PatchKit") && (int)t.State == 4) throw new Exception("A " + App.Name + " job is still running on this PC");
+
+            foreach (var old in new[] { "scan", "list", "deploy", "remove", "reboot", "restart", "check", "wol", "relay", "msi" })
+                try { root.DeleteTask("PatchKit_" + old, 0); } catch { }   // leftovers of an interrupted session; none is running
+            clean = true;
+            var result = Path.Combine(dir, job + ".json");
+            File.Delete(result);
+            File.Delete(Path.Combine(dir, "job.json"));   // never reuse an old request
+            var allow = Path.Combine(dir, "allow-server.flag");
+            if (ServerGuard.ServerOk.Contains(host)) File.WriteAllText(allow, "confirmed"); else File.Delete(allow);
+            prepare(dir);
+            File.WriteAllText(Path.Combine(dir, job + ".ps1"), script + SelfClean(job));
+
+            ct.ThrowIfCancellationRequested();   // Stop pressed while connecting or copying: start nothing
+            dynamic def = ts.NewTask(0);
+            // Never cut an install off half way: no time limit for jobs that change Windows, and unplugging does not stop a task
+            bool installs = job is "deploy" or "msi" or "remove";
+            def.Settings.ExecutionTimeLimit = installs ? "PT0S" : "PT4H";
+            def.Settings.DisallowStartIfOnBatteries = false;   // deploy and MSI refuse battery power themselves, with a clear message
+            def.Settings.StopIfGoingOnBatteries = false;
+            dynamic act = def.Actions.Create(0);
+            act.Path = "powershell.exe";
+            act.Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"%SystemRoot%\\PatchKit\\{job}.ps1\"";
+            dynamic task = root.RegisterTaskDefinition("PatchKit_" + job, def, 6, "SYSTEM", null, 5);
+            bool finished = false;
+            try
+            {
+                clean = false;
+                task.Run(null);
+                installStarted = job is "deploy" or "msi";
+                App.Status(host, $"Running {job} on the PC...");
+                Logger.Log(host, $"Remote {job}: task started, waiting up to {minutes} minutes");
+                Func<int> state = () => (int)task.State;
+                try { await WaitForResult(result, state, minutes, ct, () => ReportProgress(host, dir)); }
+                catch (TimeoutException) when (!stoppable) { throw new StillRunningException(minutes); }
+                catch (OperationCanceledException stop) when (!stoppable)
+                {
+                    try { File.WriteAllText(Path.Combine(dir, "stop.flag"), "stop"); stop.Data["stopSent"] = true; }   // no further updates get started
+                    catch (IOException ex) { Logger.LogError(host, "Could not send stop to the PC", ex); }
+                    throw;
+                }
+                finished = true;
+                Logger.Log(host, $"Remote {job}: result received");
+            }
+            catch (ScriptStoppedException) { finished = true; throw; }   // nothing is running, so tidy up
+            finally
+            {
+                // never kill a running install
+                clean = finished || stoppable;
+                if (finished || stoppable) try { task.Stop(0); root.DeleteTask("PatchKit_" + job, 0); } catch { }
+            }
+            return File.ReadAllText(result);
+        }
+        catch (Exception ex)
+        {
+            if (installStarted) ex.Data["installStarted"] = true;
+            Logger.LogError(host, $"Remote {job} failed", ex); throw;
+        }
+        finally
+        {
+            if (clean && held != null) await CollectAndClean(host, Path.Combine(share, "PatchKit"), held);
+            else held?.Dispose();
+            WNetCancelConnection2(share, 0, false);
+        }
+    }
+
+    public static bool IsStillRunning(Exception ex) => ex is StillRunningException;
+
+    class StillRunningException : Exception
+    {
+        public StillRunningException(int minutes) : base($"Still running on the PC after {minutes} minutes. It was not stopped. Check this PC later with Verify and rescan") { }
+    }
+
+    class ScriptStoppedException : Exception { public ScriptStoppedException() : base("The script on the PC stopped without returning a result") { } }
+
+    // Waits for the result file. Fails early if the task has ended without writing one.
+    static async Task WaitForResult(string result, Func<int> state, int minutes, CancellationToken ct, Action tick = null)
+    {
+        var end = DateTime.UtcNow.AddMinutes(minutes);
+        int idle = 0;
+        while (!File.Exists(result))
+        {
+            if (DateTime.UtcNow > end) throw new TimeoutException($"No result after {minutes} minutes");
+            await Task.Delay(2000, ct);
+            tick?.Invoke();
+            int s;
+            try { s = state(); }
+            catch (Exception) { s = 0; }   // PC not answering: unknown, keep waiting
+            idle = s is 1 or 3 ? idle + 1 : 0;   // 1 = disabled, 3 = ready (not running)
+            if (idle >= 5 && !File.Exists(result)) throw new ScriptStoppedException();
+        }
+    }
+
+    // Runs on the PC when the script ends, so it cleans up even if PatchKit has gone.
+    // Only the log and the result stay, for PatchKit to collect.
+    static string SelfClean(string job) => $$"""
+
+        Get-ChildItem "$env:SystemRoot\PatchKit" -ErrorAction SilentlyContinue |
+          Where-Object { $_.Name -notlike 'patchkit.log*' -and $_.Name -ne '{{job}}.json' } |
+          Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        schtasks.exe /delete /tn PatchKit_{{job}} /f 2>&1 | Out-Null
+        """;
+
+    public static string PcFolder(string host) => Path.Combine(Repository.Repo, string.Concat(host.Split(Path.GetInvalidFileNameChars())));
+
+    // Moves the PC's log into repo\<PC name>, then removes everything PatchKit put on the PC
+    static async Task<bool> CollectAndClean(string host, string dir, FileStream held)
+    {
+        using var first = held;
+        for (int attempt = 1; attempt <= 3; attempt++)
+        {
+            try
+            {
+                if (!Directory.Exists(dir)) { Database.Sql("DELETE FROM cleanup WHERE device=@p0", host); return true; }
+                held ??= new FileStream(Path.Combine(dir, "console.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+                var logs = new[] { "patchkit.log.1", "patchkit.log" }.Select(f => Path.Combine(dir, f)).Where(File.Exists).ToList();
+                if (logs.Count > 0)
+                {
+                    Directory.CreateDirectory(PcFolder(host));
+                    foreach (var log in logs) { File.AppendAllText(Path.Combine(PcFolder(host), "patchkit.log"), File.ReadAllText(log)); File.Delete(log); }
+                }
+                foreach (var sub in Directory.GetDirectories(dir)) Directory.Delete(sub, true);
+                foreach (var file in Directory.GetFiles(dir).Where(f => Path.GetFileName(f) != "console.lock")) File.Delete(file);
+                held.Dispose(); held = null;
+                Directory.Delete(dir);   // not recursive: if another console has just started here, its files stay
+                Database.Sql("DELETE FROM cleanup WHERE device=@p0", host);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                held?.Dispose(); held = null;
+                if (attempt == 3) Logger.LogError(host, "Could not tidy up the PC, will retry at the next job", ex);
+                else await Task.Delay(1000);   // PowerShell may still be closing the file
+            }
+        }
+        return false;
+    }
+
+    static void ReportProgress(string host, string dir)
+    {
+        try { var f = Path.Combine(dir, "progress.txt"); if (File.Exists(f)) App.Status(host, File.ReadAllText(f).Trim()); }
+        catch (IOException) { }   // being written right now
+    }
+
+    // Chunked copy, so Stop works in the middle of a large file and progress is visible
+    static async Task Copy(string from, string to, string host, CancellationToken ct)
+    {
+        await using var src = File.OpenRead(from);
+        await using var dst = File.Create(to);
+        var buf = new byte[1 << 20]; long got = 0; int n, last = -1;
+        while ((n = await src.ReadAsync(buf, ct)) > 0)
+        {
+            await dst.WriteAsync(buf.AsMemory(0, n), ct);
+            got += n;
+            int pct = (int)(got * 100 / src.Length);
+            if (pct != last) { last = pct; App.Status(host, $"Copying {Path.GetFileName(from)} to the PC: {pct}%"); }
+        }
+    }
+
+    static JsonElement Check(string text)
+    {
+        var o = JsonDocument.Parse(text).RootElement;
+        if (!o.GetProperty("ok").GetBoolean()) throw new Exception(o.GetProperty("error").GetString());
+        return o;
+    }
+}

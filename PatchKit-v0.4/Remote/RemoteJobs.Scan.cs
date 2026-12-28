@@ -1,0 +1,78 @@
+static partial class RemoteJobs
+{
+    static readonly string Script = LoadScript("scan");
+
+    public static async Task Scan(string host, CancellationToken ct)
+    {
+        using var json = JsonDocument.Parse(await Remote(host, "scan", Script, _ => { }, 45, true, ct));
+        var o = json.RootElement;
+        WakeOnLan.SaveNetwork(host, o);   // kept even if the update search failed
+        if (!o.GetProperty("ok").GetBoolean()) throw new Exception(o.GetProperty("error").GetString());
+        var ups = o.GetProperty("updates").EnumerateArray().ToList();
+        SaveScan(host, o.GetProperty("os").GetString(), ups, o.GetProperty("pending").GetBoolean());
+        SaveReport(host, ups);
+        Logger.Log(host, $"Scan stored: {ups.Count} missing update(s)");
+    }
+
+    // One folder per device keeps every scan result as a local record
+    static void SaveReport(string host, List<JsonElement> ups)
+    {
+        try
+        {
+            var dir = Path.Combine(App.Data, "reports", host);
+            Directory.CreateDirectory(dir);
+            var lines = ups.Select(u => Reports.Csv(new[] { "kb", "severity", "title" }.Select(k => (object)u.GetProperty(k).GetString()).ToArray()))
+                .Prepend("KB,Severity,Title");
+            File.WriteAllLines(Path.Combine(dir, $"scan-{DateTime.Now:yyyyMMdd-HHmmss}.csv"), lines);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Logger.Log(host, "Report not written: " + ex.Message, "ERROR"); }
+    }
+
+    public static bool RecentlyScanned(string host, int hours) =>
+        Database.Sql("SELECT 1 FROM devices WHERE name=@p0 AND status IN ('Compliant','Missing patches') AND lastscan>=@p1",
+            host, DateTime.Now.AddHours(-hours).ToString("yyyy-MM-dd HH:mm")).Rows.Count > 0;
+
+    // What failed is remembered in the outcome table, so the scan cannot hide it
+    public static Task RescanAfterRestart(string host, CancellationToken ct) => Scan(host, ct);
+
+    // One transaction: a scan is stored completely or not at all
+    static void SaveScan(string host, string os, List<JsonElement> ups, bool pending)
+    {
+        var requested = OutcomeStore.Outcomes(host).Rows.Cast<DataRow>().ToList();
+        using var c = Database.Open();
+        using var tx = c.BeginTransaction();
+        void Exec(string sql, params object[] args)
+        {
+            using var cmd = c.CreateCommand();
+            cmd.Transaction = tx;
+            cmd.CommandText = sql;
+            for (int i = 0; i < args.Length; i++) cmd.Parameters.AddWithValue("@p" + i, args[i] ?? "");
+            cmd.ExecuteNonQuery();
+        }
+        Exec("DELETE FROM patches WHERE device=@p0", host);
+        foreach (var u in ups)
+            Exec("INSERT INTO patches(device,kb,title,severity,urls) VALUES(@p0,@p1,@p2,@p3,'')", host, u.GetProperty("kb").GetString(), u.GetProperty("title").GetString(),
+                u.GetProperty("severity").GetString());
+        // Compare with what was asked for. Until a pending restart is done, the result would not be reliable.
+        var titles = ups.Select(u => u.GetProperty("title").GetString()).ToHashSet();
+        // Defender definitions share one KB and change daily, so only their title counts
+        var kbs = ups.Select(u => u.GetProperty("kb").GetString()).Where(k => k != "" && k != "KB2267602").ToHashSet();
+        var left = new List<DataRow>();
+        if (!pending)
+            foreach (var r in requested)
+            {
+                bool missing = titles.Contains((string)r["title"]) || kbs.Contains(r["kb"].ToString());
+                if (missing) left.Add(r);
+                Exec("UPDATE outcome SET checked=@p2 WHERE device=@p0 AND title=@p1", host, r["title"], missing ? OutcomeStore.Missing : OutcomeStore.Verified);
+            }
+        bool Broke(DataRow r) => (string)r["install"] == OutcomeStore.InstallFailed;
+        var status = pending ? (requested.Any(Broke) ? "Failed, reboot pending" : "Reboot pending")
+            : left.Any(Broke) ? "Failed" : left.Count > 0 ? "Incomplete" : ups.Count == 0 ? "Compliant" : "Missing patches";
+        var note = left.Count > 0 ? $"{left.Count} requested update(s) still missing. See Messages" : "";
+        Exec("UPDATE devices SET os=@p1,status=@p2,lastscan=@p3,note=@p4 WHERE name=@p0", host, os, status, DateTime.Now.ToString("yyyy-MM-dd HH:mm"), note);
+        // Same title already checked for another PC: reuse its package
+        Exec(@"UPDATE patches SET (size,urls,verified)=(SELECT o.size,o.urls,1 FROM patches o WHERE o.title=patches.title AND o.verified=1 LIMIT 1)
+            WHERE device=@p0 AND EXISTS(SELECT 1 FROM patches o WHERE o.title=patches.title AND o.verified=1)", host);
+        tx.Commit();
+    }
+}

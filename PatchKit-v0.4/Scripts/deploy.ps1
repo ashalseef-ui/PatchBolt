@@ -1,0 +1,114 @@
+$ErrorActionPreference = 'Stop'
+$d = "$env:SystemRoot\PatchKit"
+function Write-KitLog($m) {
+  try {
+    $f = "$d\patchkit.log"
+    if ((Test-Path $f) -and (Get-Item $f).Length -gt 1MB) { Move-Item $f "$f.1" -Force }
+    Add-Content $f "$(Get-Date -Format s)`tdeploy`t$m"
+  } catch { }
+}
+Write-KitLog 'started'
+$log = @(); $results = @(); $reboot = $false; $scheduled = $false; $failed = $false
+# Runs one installer and reports what is running on the PC until it ends. It is never killed half way.
+function Invoke-Installer($exe, $arguments, $label) {
+  if ($arguments) { $p = Start-Process $exe $arguments -PassThru } else { $p = Start-Process $exe -PassThru }
+  $null = $p.Handle   # without this the exit code is lost
+  $name = ($exe -split '[\\/]')[-1]
+  $watch = [Diagnostics.Stopwatch]::StartNew(); $warned = $false
+  # Installers often hand over to child processes, so wait for those too
+  $ids = @($p.Id)
+  while ($true) {
+    $done = $p.WaitForExit(5000)
+    $all = @(Get-WmiObject Win32_Process -Property ProcessId, ParentProcessId, Name -ErrorAction SilentlyContinue)
+    foreach ($x in $all) { if ($ids -contains $x.ParentProcessId -and $ids -notcontains $x.ProcessId) { $ids += $x.ProcessId } }
+    $kids = @($all | Where-Object { $_.ProcessId -ne $p.Id -and $ids -contains $_.ProcessId })
+    if ($done -and -not $kids) { break }
+    if ($done) { Start-Sleep 5 }
+    $min = [int][math]::Floor($watch.Elapsed.TotalMinutes)
+    $line = "$label | $name (PID $($p.Id)) running $min min"
+    if ($kids) { $line += " | child processes: $(@($kids | ForEach-Object { $_.Name } | Sort-Object -Unique) -join ', ')" }
+    $others = @(Get-Process TiWorker, TrustedInstaller -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName } | Sort-Object -Unique)
+    if ($others) { $line += " | Windows servicing: $($others -join ', ')" }
+    if ($min -ge 45) {
+      $line += ' | TAKING UNUSUALLY LONG, check this PC'
+      if (-not $warned) { Write-KitLog "$name has run for $min minutes"; $warned = $true }
+    }
+    Set-Content "$d\progress.txt" $line -ErrorAction SilentlyContinue
+  }
+  return $p.ExitCode
+}
+# Silent switches differ between installer types
+function Get-InstallerCommand($p, $file) {
+  switch ([IO.Path]::GetExtension($file).ToLower()) {
+    '.msu' { return 'wusa.exe', "`"$p`" /quiet /norestart" }
+    '.cab' { return 'dism.exe', "/online /add-package /packagepath:`"$p`" /quiet /norestart" }
+    '.msp' { return 'msiexec.exe', "/p `"$p`" /qn /norestart" }
+  }
+  $leaf = ($file -split '[\\/]')[-1].ToLower()
+  if ($leaf -like 'windows-kb890830*') { return $p, '/q' }         # Malicious Software Removal Tool
+  if ($leaf -like 'ndp*') { return $p, '/q /norestart' }           # .NET Framework installers
+  if ($leaf -like 'mpam*' -or $leaf -like 'mpas*') { return $p, '' }   # Defender definitions are silent as they are
+  return $p, '/quiet /norestart'
+}
+function Add-Result($title, $state, $detail) { $script:results += @{ title = $title; state = $state; detail = $detail } }
+try {
+  $os = Get-WmiObject Win32_OperatingSystem
+  if ($os.ProductType -ne 1 -and -not (Test-Path "$d\allow-server.flag")) { throw 'This PC is a server. Scan it, then confirm SERVERS to change it' }
+  $job = Get-Content "$d\job.json" -Raw | ConvertFrom-Json
+  $n = 0; $total = @($job.items).Count; $blocked = $null
+  foreach ($item in $job.items) {
+    $n++
+    $skip = $null
+    if (Test-Path "$d\stop.flag") { $skip = 'stopped by user' }
+    elseif ($blocked) { $skip = "an earlier required update failed: $blocked" }
+    else {
+      $battery = $false
+      try { $battery = @(Get-WmiObject -Namespace root\wmi -Class BatteryStatus -ErrorAction SilentlyContinue | Where-Object { -not $_.PowerOnline }).Count -gt 0 } catch { }
+      if ($battery) { $skip = 'on battery' }
+    }
+    if ($skip) { $log += "SKIPPED ($skip)  $($item.title)"; Add-Result $item.title 'skipped' $skip; continue }
+    $label = "Installing $n of ${total}: $($item.title)"
+    Set-Content "$d\progress.txt" "$label | checking signature" -ErrorAction SilentlyContinue
+    $code = 0
+    try {
+      $files = @($item.files)
+      if ($files.Count -eq 0) { throw 'no package in repo' }
+      foreach ($f in $files) {
+        $sig = Get-AuthenticodeSignature "$d\install\$f"
+        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft') { throw "$f is not validly signed by Microsoft" }
+      }
+      # Windows 11 24H2 / Server 2025 checkpoint updates: DISM finds the earlier packages next to the last one
+      $checkpoint = $files.Count -gt 1 -and [int]$os.BuildNumber -ge 26100 -and -not ($files | Where-Object { $_ -notlike '*.msu' })
+      if ($checkpoint) { $files = @($files[-1]) }
+      $restartNeeded = $false
+      foreach ($f in $files) {
+        $p = "$d\install\$f"
+        if ($checkpoint) { $exe = 'dism.exe'; $a = "/online /add-package /packagepath:`"$p`" /quiet /norestart" }
+        else { $exe, $a = Get-InstallerCommand $p $f }
+        Write-KitLog "running $exe $a"
+        $code = Invoke-Installer $exe $a $label
+        if ($code -eq 3010 -or $code -eq 1641) { $reboot = $true; $restartNeeded = $true }
+        elseif ($code -ne 0 -and $code -ne 2359302) {
+          $why = @{ '-2145124329' = 'this update does not apply to this PC'; '-2146498530' = 'this update does not apply to this PC'; '1618' = 'another installation is already running, try again later'; '112' = 'not enough disk space on the PC'; '1603' = 'the installer hit a fatal error' }["$code"]
+          throw "$f failed: $(if ($why) { $why } else { 'installer error' }) (code $code)" }
+      }
+      $log += "OK      $($item.title)"
+      Add-Result $item.title 'ok' $(if ($restartNeeded) { 'restart needed' } else { 'installed' })
+      Write-KitLog "OK $($item.title)"
+    } catch {
+      $log += "FAILED  $($item.title): $_"; Add-Result $item.title 'failed' "$_"; Write-KitLog "FAILED $($item.title): $_"
+      # "does not apply" is not a broken PC, so the rest may continue
+      if ($item.required -and $code -ne -2145124329 -and $code -ne -2146498530) { $blocked = $item.title }
+    }
+  }
+  if ($reboot -and $job.restart -and -not (Test-Path "$d\stop.flag")) {
+    if ((Get-WmiObject Win32_OperatingSystem).ProductType -eq 1) {
+      shutdown.exe /r /t 300 /c "Restarting in 5 minutes to finish updates"
+      if ($LASTEXITCODE -eq 0) { $scheduled = $true } else { $failed = $true; $log += "FAILED  Windows refused the restart (code $LASTEXITCODE)" }
+    } else { $log += 'NOTE    This is a server, so it was not restarted. Restart it by hand' }
+  }
+} catch { $failed = $true; $log += "FAILED  $_"; Write-KitLog "FAILED $_" }
+Write-KitLog "finished, restart needed=$reboot"
+Remove-Item "$d\install" -Recurse -Force -ErrorAction SilentlyContinue
+ConvertTo-Json -Depth 4 -InputObject @{ reboot = $reboot; scheduled = $scheduled; failed = $failed; log = @($log); results = @($results) } | Set-Content "$d\deploy.tmp" -Encoding UTF8
+Move-Item "$d\deploy.tmp" "$d\deploy.json" -Force

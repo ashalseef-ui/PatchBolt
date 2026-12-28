@@ -1,0 +1,131 @@
+using Xunit;
+
+// Pure logic only: no PC, network or database is touched
+public class LogicTests
+{
+    [Theory]
+    [InlineData("Servicing Stack Update for Windows (KB5000001)", 0)]
+    [InlineData("2026-12 Cumulative Update for Windows 11 (KB5000002)", 1)]
+    [InlineData("2026-12 Security Update (KB5000003) (26100.1234)", 1)]
+    [InlineData("2026-12 Cumulative Update for .NET Framework (KB5000004)", 2)]
+    [InlineData("Some other update (KB5000005)", 3)]
+    [InlineData("Security Intelligence Update for Microsoft Defender Antivirus (KB2267602)", 4)]
+    public void InstallRank(string title, int rank) => Assert.Equal(rank, InstallOrder.Rank(title));
+
+    [Fact]
+    public void ServicingStackInstallsFirst()
+    {
+        var titles = new[] { "Other (KB1)", "Cumulative Update (KB2)", "Servicing Stack (KB3)" };
+        Assert.Equal(new[] { titles[2], titles[1], titles[0] }, InstallOrder.Sort(titles, t => t));
+    }
+
+    [Fact]
+    public void CatalogNeedsTheExactTitle()
+    {
+        const string id = "01234567-89ab-cdef-0123-456789abcdef";
+        var page = $"<a id='{id}_link' href='#'> Update A &amp; B </a>";
+        Assert.Equal(id, Catalog.MatchId(page, "Update A & B"));
+        Assert.Null(Catalog.MatchId(page, "Update A"));
+    }
+
+    [Fact]
+    public void CatalogPutsPrerequisitesFirst()
+    {
+        var dialog = "a.url = 'https://x.test/kb5000002.msu'; b.url = 'https://x.test/kb5000001.msu';";
+        Assert.Equal(new[] { "https://x.test/kb5000001.msu", "https://x.test/kb5000002.msu" }, Catalog.PackageUrls(dialog, "KB5000002"));
+    }
+
+    [Fact]
+    public void MacAddresses()
+    {
+        Assert.Equal(new[] { "AA:BB:CC:DD:EE:FF" }, WakeOnLan.ParseMacs("aa-bb-cc-dd-ee-ff, aabb.ccdd.eeff, 000000000000, junk"));
+        var packet = WakeOnLan.MagicPacket("AA:BB:CC:DD:EE:FF");
+        Assert.Equal(102, packet.Length);
+        Assert.Equal(0xFF, packet[5]);
+        Assert.Equal(0xAA, packet[6]);
+    }
+
+    [Theory]
+    [InlineData("ok", "verified", "Installed and verified")]
+    [InlineData("ok", "missing", "STILL MISSING although the installer reported success")]
+    [InlineData("failed", "missing", "FAILED, still missing: x")]
+    [InlineData("planned", "", "NOT CONFIRMED: x")]
+    public void VerificationWording(string install, string check, string expected) =>
+        Assert.Equal(expected, OutcomeStore.Describe(install, check, "x"));
+
+    [Theory]
+    [InlineData("", "", true)]
+    [InlineData("Windows Server 2025", "", true)]
+    [InlineData("Windows 11 Pro", "Domain controller", true)]
+    [InlineData("Windows 11 Pro", "Endpoint", false)]
+    public void ServerDetection(string os, string role, bool server) => Assert.Equal(server, ServerGuard.IsServerType(os, role));
+
+    [Fact]
+    public void FailureBrakeTripsOnce()
+    {
+        var brake = new FailureBrake(2);
+        Assert.False(brake.Record());
+        Assert.False(brake.Tripped);
+        Assert.True(brake.Record());
+        Assert.False(brake.Record());
+        Assert.True(brake.Tripped);
+    }
+
+    [Theory]
+    [InlineData(1, 4, 1)]
+    [InlineData(8, 1, 8)]
+    [InlineData(8, 8, 32)]
+    public void ParallelSlots(int normal, int factor, int slots) => Assert.Equal(slots, Speed.Slots(normal, factor));
+
+    [Fact]
+    public void OnlyKnownPackageTypesInstall()
+    {
+        Assert.True(Repository.Installable(new[] { "https://x.test/a.msu", "https://x.test/b.CAB" }));
+        Assert.False(Repository.Installable(new[] { "https://x.test/a.psf" }));
+        Assert.False(Repository.Installable(Array.Empty<string>()));
+    }
+
+    [Fact]
+    public void ResultStateOnlyGetsWorse()
+    {
+        var failed = JobResult.Failed("a").Add(" b", JobState.Incomplete);
+        Assert.Equal(JobState.Failed, failed.State);
+        Assert.Equal("a b", failed.Text);
+        Assert.Equal(JobState.Incomplete, JobResult.Done("a").Add("b", JobState.Incomplete).State);
+    }
+
+    [Fact]
+    public void StatusDoesNotDependOnWording()
+    {
+        Assert.Equal("Done", JobRunner.Label(JobResult.Done("FAILED SKIPPED Reboot required")));
+        Assert.Equal("Failed", JobRunner.Label(JobResult.Failed("x") with { RestartNeeded = true }));
+        Assert.Equal("Restart needed", JobRunner.Label(JobResult.Done("x") with { RestartNeeded = true }));
+        Assert.Equal("Waiting to verify", JobRunner.Label(JobResult.Done("x") with { RestartStarted = true }));
+    }
+
+    [Fact]
+    public void ComplianceReport()
+    {
+        var now = new DateTime(2026, 12, 28);
+        var ok = new Reports.PcRow("pc<1>", "Compliant", now, 0, 0, 0);
+        Assert.Equal(Reports.PcState.Compliant, Reports.StateOf(ok, now));
+        Assert.Equal(Reports.PcState.NotSeen, Reports.StateOf(ok with { LastScan = now.AddDays(-15) }, now));
+        Assert.Equal(Reports.PcState.Failed, Reports.StateOf(ok with { Status = "Failed, reboot pending" }, now));
+        var html = Reports.ComplianceHtml(new List<Reports.PcRow> { ok, ok with { Name = "pc2", Status = "Missing patches" } }, now);
+        Assert.True(html.Contains(">50%<"));
+        Assert.True(html.Contains("pc&lt;1&gt;"));
+        Assert.True(html.IndexOf("pc2") < html.IndexOf("pc&lt;1&gt;"));
+    }
+
+    [Fact]
+    public void PilotNeedsSuccessAndVerification()
+    {
+        var verified = new[] { "verified" };
+        Assert.True(Pilot.Passed(JobResult.Done("x"), verified));
+        Assert.False(Pilot.Passed(JobResult.Failed("x"), verified));
+        Assert.True(Pilot.Passed(JobResult.Incomplete("x"), verified));
+        Assert.False(Pilot.Passed(JobResult.Done("x"), new[] { "verified", "" }));
+        Assert.False(Pilot.Passed(JobResult.Done("x"), new string[0]));
+        Assert.False(Pilot.Passed(null, verified));
+    }
+}

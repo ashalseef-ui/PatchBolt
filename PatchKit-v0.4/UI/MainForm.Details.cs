@@ -1,0 +1,69 @@
+// Everything about one device: the Device details tab, opened by double-click or the right-click menu
+partial class MainForm
+{
+    readonly DataGridView details = Grid();
+
+    TabPage BuildDetails()
+    {
+        Theme.Style(details);
+        details.ColumnHeadersVisible = false;
+        details.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.DisplayedCells;
+        details.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
+        details.DataBindingComplete += (_, _) =>
+        {
+            if (details.Columns.Count < 2) return;
+            details.Columns[0].Width = Theme.Px(160);
+            details.Columns[0].DefaultCellStyle.ForeColor = Theme.Muted;
+            details.Columns[1].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+        };
+        Theme.EmptyText(details, () => "Select one device to see its details.");
+        return Page("Device details", details);
+    }
+
+    void ShowDetails()
+    {
+        var names = Selected();
+        if (names.Count != 1) { details.DataSource = null; return; }
+        var found = Database.Sql("SELECT *, (SELECT COUNT(*) FROM patches p WHERE p.device=d.name) AS missing FROM devices d WHERE name=@p0", names[0]);
+        if (found.Rows.Count == 0) { details.DataSource = null; return; }
+        var d = found.Rows[0];
+        var t = Table("detail", "value");
+        foreach (var (label, column) in new[] { ("Device", "name"), ("Status", "status"), ("Missing updates", "missing"), ("Last good scan", "lastscan"), ("Last error", "note"),
+            ("OS", "os"), ("OS build", "build"), ("AD role", "role"), ("OU", "ou"), ("AD groups", "memberof"), ("AD group paths", "adgroups"), ("Location", "location"),
+            ("Group", "grp"), ("Subnet", "subnet"), ("MAC address", "mac"), ("Broadcast address", "broadcast") })
+        {
+            var value = d[column]?.ToString() ?? "";
+            if (column == "adgroups") value = string.Join("\n", value.Split('|', StringSplitOptions.RemoveEmptyEntries));
+            t.Rows.Add(label, value == "" ? "-" : value);
+        }
+        details.DataSource = t;
+    }
+
+    void BuildDeviceMenu()
+    {
+        var menu = new ContextMenuStrip { Renderer = new FlatRenderer(), ShowImageMargin = false };
+        var mirrors = new List<(ToolStripItem Item, ToolStripItem Source)>();
+        void Mirror(string text, ToolStripItem source) => mirrors.Add((menu.Items.Add(text, null, (_, _) => source.PerformClick()), source));
+        menu.Items.Add("Details", null, (_, _) => tabs.SelectedIndex = 2);
+        menu.Items.Add(new ToolStripSeparator());
+        Mirror("Scan", scan); Mirror("Verify and rescan", restart); Mirror("Restart", reboot); Mirror("Wake on LAN", wake); Mirror("Show installed", show);
+        menu.Items.Add(new ToolStripSeparator());
+        var group = menu.Items.Add("Set group...", null, (_, _) => SetGroup());
+        var mac = menu.Items.Add("Set MAC address...", null, (_, _) => SetMac());
+        Mirror("Remove selected", remove);
+        menu.Opening += (_, _) =>
+        {
+            foreach (var (item, source) in mirrors) item.Enabled = source.Enabled;
+            group.Enabled = cts == null;
+            mac.Enabled = cts == null && devices.SelectedRows.Count == 1;
+        };
+        devices.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) tabs.SelectedIndex = 2; };
+        devices.CellMouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Right || e.RowIndex < 0) return;
+            var row = devices.Rows[e.RowIndex];
+            if (!row.Selected) { devices.ClearSelection(); row.Selected = true; }   // a right-click on a selected row keeps the others
+            menu.Show(Cursor.Position);
+        };
+    }
+}

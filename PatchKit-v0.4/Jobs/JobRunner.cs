@@ -1,0 +1,70 @@
+// What a running job needs from the screen. The implementation switches to the UI thread when needed.
+interface IJobUi
+{
+    void Track(string item, string task, string status, string detail = "");
+    void Say(string target, string message, bool error = false);
+}
+
+// Runs one job per device and records how each one ended
+static class JobRunner
+{
+    public static async Task<IReadOnlyDictionary<string, JobResult>> Each(IJobUi ui, List<string> names, string task, int parallel, CancellationToken ct,
+        Func<string, CancellationToken, Task<JobResult>> job, Func<Task> prepare, bool setsStatus, bool abandon, FailureBrake brake)
+    {
+        var results = new System.Collections.Concurrent.ConcurrentDictionary<string, JobResult>(StringComparer.OrdinalIgnoreCase);
+        foreach (var n in names) { ui.Track(n, task, "Waiting"); Database.Sql("INSERT INTO jobs VALUES(@p0,@p1,'','')", task, n); }
+        await prepare();
+        void Braked() => ui.Say("", $"Installs failed on {brake.Limit} PCs, so no more PCs will be started. PCs already running will finish", true);
+        await Parallel.ForEachAsync(names, new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = ct }, async (n, token) =>
+        {
+            if (brake?.Tripped == true)
+            {
+                ui.Track(n, task, "Stopped", "Not started: installs failed on too many PCs");
+                Database.Sql("DELETE FROM jobs WHERE task=@p0 AND device=@p1", task, n);
+                return;
+            }
+            ui.Track(n, task, "Running");
+            Logger.Log(n, task + " started");
+            JobResult result = null;
+            // Clear the old note before the job, not after, so a note written by this job (such as updates still missing) is kept
+            var oldNote = Database.Sql("SELECT IFNULL(note,'') FROM devices WHERE name=@p0", n).Rows.Cast<DataRow>().Select(r => r[0].ToString()).FirstOrDefault() ?? "";
+            Database.Sql("UPDATE devices SET note='' WHERE name=@p0", n);
+            try
+            {
+                try
+                {
+                    var run = Task.Run(() => job(n, token));
+                    result = await (abandon ? run.WaitAsync(token) : run);   // Stop returns at once, even while connecting
+                    // only installs that ran and failed count; a PC that is off or unreachable does not
+                    if (result.State == JobState.Failed && brake?.Record() == true) Braked();
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    result = JobResult.Failed(Errors.Explain(ex));
+                    Logger.LogError(n, task + " failed", ex);
+                    if (setsStatus && !RemoteJobs.IsStillRunning(ex)) Database.Sql("UPDATE devices SET status='Failed', note=@p1 WHERE name=@p0", n, result.Text);
+                    // an install that started and then crashed or hung counts too
+                    if (ex.Data.Contains("installStarted") && brake?.Record() == true) Braked();
+                }
+            }
+            finally
+            {
+                // a job that failed or was stopped, and wrote no note of its own, leaves the old one
+                if (result == null || result.State == JobState.Failed) Database.Sql("UPDATE devices SET note=@p1 WHERE name=@p0 AND IFNULL(note,'')=''", n, oldNote);
+            }
+            results[n] = result;
+            ui.Track(n, task, Label(result), result.Text);
+            ui.Say(n, result.Text, result.State != JobState.Done);
+            Database.Sql("DELETE FROM jobs WHERE task=@p0 AND device=@p1", task, n);
+        });
+        return results;
+    }
+
+    // The words shown in the status column
+    internal static string Label(JobResult r) => r.State switch
+    {
+        JobState.Failed => "Failed",
+        JobState.Incomplete => "Incomplete",
+        _ => r.RestartStarted ? "Waiting to verify" : r.RestartNeeded ? "Restart needed" : "Done"
+    };
+}
