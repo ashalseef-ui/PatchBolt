@@ -1,4 +1,4 @@
-$d = "$env:SystemRoot\PatchKit"
+$d = $PSScriptRoot
 $done = @(); $warn = @()
 # old values go to patchkit.log, which is kept in repo\<PC name>, so they can be put back by hand
 function Write-KitLog($m) { try { Add-Content "$d\patchkit.log" "$(Get-Date -Format s)`twake`t$m" } catch { } }
