@@ -84,11 +84,27 @@ static partial class RemoteJobs
         var status = pending ? (requested.Any(Broke) ? "Failed, reboot pending" : "Reboot pending")
             : left.Any(Broke) ? "Failed" : left.Count > 0 ? "Incomplete" : ups.Count == 0 ? "Compliant" : "Missing patches";
         var note = left.Count > 0 ? $"{left.Count} requested update(s) still missing. See Messages" : "";
+        if (note == "" && ups.Count == 0 && IsEolBuild(os, build))
+        {
+            note = $"OS build {build} is End of Service (EOL) — no updates offered";
+            Logger.Log(host, note, "WARN");
+        }
         Exec("UPDATE devices SET os=@p1,build=COALESCE(NULLIF(@p2,''),build),subnet=COALESCE(NULLIF(@p3,''),subnet),ip=@p4,loggeduser=@p5,status=@p6,lastscan=@p7,note=@p8 WHERE name=@p0",
             host, os, build, subnet, ip, loggedUser, status, DateTime.Now.ToString("yyyy-MM-dd HH:mm"), note);
         // Same title already checked for another PC: reuse its package
         Exec(@"UPDATE patches SET (size,urls,verified)=(SELECT o.size,o.urls,1 FROM patches o WHERE o.title=patches.title AND o.verified=1 LIMIT 1)
             WHERE device=@p0 AND EXISTS(SELECT 1 FROM patches o WHERE o.title=patches.title AND o.verified=1)", host);
         tx.Commit();
+    }
+
+    static bool IsEolBuild(string os, string build)
+    {
+        if (!int.TryParse(build, out int b) || os.Contains("Server", StringComparison.OrdinalIgnoreCase) || os.Contains("LTSC", StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (os.Contains("Windows 11", StringComparison.OrdinalIgnoreCase))
+            return b < 26100;   // 21H2 (22000), 22H2 (22621), 23H2 (22631) Home/Pro are EOL
+        if (os.Contains("Windows 10", StringComparison.OrdinalIgnoreCase))
+            return b < 19045 || DateTime.UtcNow >= new DateTime(2025, 10, 14);
+        return false;
     }
 }
