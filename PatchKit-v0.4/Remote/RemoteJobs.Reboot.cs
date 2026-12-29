@@ -3,7 +3,7 @@ static partial class RemoteJobs
     static readonly string RebootScript = LoadScript("reboot");
 
     public static async Task<bool> RestartPending(string host, CancellationToken ct) =>
-        Check(await Remote(host, "reboot", RebootScript, _ => { }, 10, true, ct)).GetProperty("pending").GetBoolean();
+        Check(await Remote(host, "reboot", RebootScript, _ => Task.CompletedTask, 10, true, ct)).GetProperty("pending").GetBoolean();
 }
 static partial class RemoteJobs
 {
@@ -17,7 +17,7 @@ static partial class RemoteJobs
         {
             try
             {
-                Check(await Remote(host, "restart", RestartScript, dir => File.WriteAllText(Path.Combine(dir, "restart.txt"), "abort"), 3, false, CancellationToken.None));
+                Check(await Remote(host, "restart", RestartScript, dir => { File.WriteAllText(Path.Combine(dir, "restart.txt"), "abort"); return Task.CompletedTask; }, 3, false, CancellationToken.None));
                 return JobResult.Done("Restart cancelled");
             }
             catch (Exception ex) when (ex.Message.Contains("code 1116")) { return JobResult.Done("No restart was waiting"); }
@@ -33,7 +33,7 @@ static partial class RemoteJobs
     public static async Task<JobResult> Restart(string host, CancellationToken ct, int warning = 60)
     {
         async Task Send(string mode, CancellationToken token) =>
-            Check(await Remote(host, "restart", RestartScript, dir => File.WriteAllText(Path.Combine(dir, "restart.txt"), mode), 3, false, token));
+            Check(await Remote(host, "restart", RestartScript, dir => { File.WriteAllText(Path.Combine(dir, "restart.txt"), mode); return Task.CompletedTask; }, 3, false, token));
         ct.ThrowIfCancellationRequested();
         await Send("restart " + warning, CancellationToken.None);   // must finish, so a later Stop can abort it
         try
