@@ -54,11 +54,22 @@ static partial class RemoteJobs
         {
             File.Delete(Path.Combine(dir, "stop.flag")); File.Delete(Path.Combine(dir, "progress.txt"));
             var inst = Path.Combine(dir, "install");
-            if (Directory.Exists(inst)) Directory.Delete(inst, true);   // no packages left from an earlier run
+            var keep = copies.Select(c => Path.Combine(inst, c.To)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (Directory.Exists(inst))
+            {
+                foreach (var old in Directory.EnumerateFiles(inst, "*", SearchOption.AllDirectories).Where(f => !keep.Contains(f)))
+                    File.Delete(old);
+            }
             foreach (var (from, to) in copies)
             {
                 var target = Path.Combine(inst, to);
                 Directory.CreateDirectory(Path.GetDirectoryName(target));
+                if (File.Exists(target) && new FileInfo(target).Length == new FileInfo(from).Length
+                    && File.GetLastWriteTimeUtc(target) == File.GetLastWriteTimeUtc(from))
+                {
+                    App.Status(host, $"Already on PC: {Path.GetFileName(from)}");
+                    continue;
+                }
                 Copy(from, target, host, ct).GetAwaiter().GetResult();
             }
             File.WriteAllText(Path.Combine(dir, "job.json"), JsonSerializer.Serialize(new { restart, items }));
