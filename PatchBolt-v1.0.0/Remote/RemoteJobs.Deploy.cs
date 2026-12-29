@@ -53,6 +53,13 @@ static partial class RemoteJobs
             var badSvc = string.Join(", ", ds.EnumerateArray().Select(x => x.GetString()));
             throw new Exception($"Pre-check FAILED: required Windows Update service(s) are Disabled: {badSvc}");
         }
+        if (check.TryGetProperty("busyProcesses", out var bp) && bp.GetArrayLength() > 0)
+        {
+            var active = string.Join(", ", bp.EnumerateArray().Select(x => x.GetString()));
+            Database.Sql("UPDATE devices SET status='Incomplete', note=@p1 WHERE name=@p0", host, $"Busy servicing: {active}");
+            OutcomeStore.SetUnfinished(host, $"endpoint busy ({active})");
+            return JobResult.Incomplete($"SKIPPED (pre-check): endpoint is busy ({active} running). Wait until servicing finishes, then deploy again") with { PreCheckSkipped = true };
+        }
         if (free < need) throw new Exception($"Pre-check FAILED: only {Format.Size(free)} free on the system drive, about {Format.Size(need)} needed");
         string text;
         try { text = await Remote(host, "deploy", DeployScript, async dir =>
