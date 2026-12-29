@@ -32,9 +32,25 @@ static partial class Catalog
         return (id, page);
     }
 
-    // The catalog entry whose title is exactly this one, or null
-    internal static string MatchId(string page, string title) => Regex.Matches(page, @"<a\s+id=['""]([0-9a-fA-F-]{36})_link['""][^>]*>(.*?)</a>", RegexOptions.Singleline)
-        .FirstOrDefault(m => WebUtility.HtmlDecode(m.Groups[2].Value).Trim().Equals(title.Trim(), StringComparison.OrdinalIgnoreCase))?.Groups[1].Value;
+    // Exact title match first; if the catalog wording differs slightly, fall back to matching KB + architecture (x64/arm64)
+    internal static string MatchId(string page, string title)
+    {
+        var entries = Regex.Matches(page, @"<a\s+id=['""]([0-9a-fA-F-]{36})_link['""][^>]*>(.*?)</a>", RegexOptions.Singleline)
+            .Select(m => (Id: m.Groups[1].Value, Title: WebUtility.HtmlDecode(m.Groups[2].Value).Trim()))
+            .ToList();
+        var exact = entries.FirstOrDefault(e => e.Title.Equals(title.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (exact.Id != null) return exact.Id;
+
+        var kbMatch = Regex.Match(title, @"KB\d+", RegexOptions.IgnoreCase);
+        if (!kbMatch.Success) return null;
+        string kb = kbMatch.Value;
+        string arch = title.Contains("arm64", StringComparison.OrdinalIgnoreCase) ? "arm64"
+            : title.Contains("x64", StringComparison.OrdinalIgnoreCase) ? "x64"
+            : title.Contains("x86", StringComparison.OrdinalIgnoreCase) ? "x86" : "";
+        return entries.FirstOrDefault(e =>
+            e.Title.Contains(kb, StringComparison.OrdinalIgnoreCase)
+            && (arch == "" || e.Title.Contains(arch, StringComparison.OrdinalIgnoreCase))).Id;
+    }
 
     // Download links from the catalog's dialog page; prerequisite packages install first
     internal static string[] PackageUrls(string dialog, string kb) => Regex.Matches(dialog, @"\.url\s*=\s*'(https?://[^']+)'").Select(m => m.Groups[1].Value).Distinct()
