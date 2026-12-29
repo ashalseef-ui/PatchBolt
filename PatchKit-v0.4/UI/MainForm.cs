@@ -9,7 +9,8 @@ partial class MainForm : Form
     readonly DataTable workData = Table("item", "task", "status", "detail"), messageData = Table("time", "level", "target", "message");
     CancellationTokenSource cts;
     readonly ToolStripItem repo, clear, setMac, wakeSetup, export, audit, msi;   // entries of the More menu
-    readonly ToolStripButton login, add, wake, scan, all, none, download, deploy, show, uninstall, cancel, restart, reboot, retry, patch, wipe, protect, remove;
+    readonly ToolStripButton login, add, wake, scan, all, critImp, none, download, deploy, show, uninstall, cancel, restart, reboot, retry, patch, wipe, protect, remove;
+    readonly ToolStripLabel pickedLabel = new() { ForeColor = Theme.Muted, Margin = new Padding(Theme.Px(8), 0, 0, 0) };
     readonly ToolStrip filters = new() { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.Top };
     static readonly string[] Levels = { "All", "Critical", "Important", "Moderate", "Low", "Unspecified" };
     string level = "All", lastSelection = "";
@@ -94,9 +95,10 @@ partial class MainForm : Form
             filters.Items.Add(b);
         }
         all = new ToolStripButton("Select all", null, (_, _) => SelectAll(true)) { Name = "outline" };
-        none = new ToolStripButton("Deselect all", null, (_, _) => SelectAll(false)) { Name = "outline" };
-        foreach (var b in new[] { all, none }) Theme.Roomy(b);
-        filters.Items.AddRange(new ToolStripItem[] { new ToolStripSeparator(), all, none });
+        critImp = new ToolStripButton("Critical + Important", null, (_, _) => SelectCriticalImportant()) { Name = "outline" };
+        none = new ToolStripButton("Clear", null, (_, _) => ClearPicked()) { Name = "outline" };
+        foreach (var b in new[] { all, critImp, none }) Theme.Roomy(b);
+        filters.Items.AddRange(new ToolStripItem[] { new ToolStripSeparator(), all, critImp, none, pickedLabel });
 
         foreach (var g in new[] { devices, missing, installed, work, messages }) { Theme.Style(g); Theme.Badges(g); Tips.Grid(g); }
         Grids.Setup(devices, "devices"); Grids.Setup(missing, "missing"); Grids.Setup(installed, "installed");
