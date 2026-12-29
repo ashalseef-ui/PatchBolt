@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
-$d = "$env:SystemRoot\PatchKit"
+$d = $PSScriptRoot
+$inst = Join-Path (Split-Path $d -Parent) 'install'
 function Write-KitLog($m) {
   try {
     $f = "$d\patchkit.log"
@@ -74,7 +75,7 @@ try {
       $files = @($item.files)
       if ($files.Count -eq 0) { throw 'no package in repo' }
       foreach ($f in $files) {
-        $sig = Get-AuthenticodeSignature "$d\install\$f"
+        $sig = Get-AuthenticodeSignature "$inst\$f"
         if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft') { throw "$f is not validly signed by Microsoft" }
       }
       # Windows 11 24H2 / Server 2025 checkpoint updates: DISM finds the earlier packages next to the last one
@@ -82,7 +83,7 @@ try {
       if ($checkpoint) { $files = @($files[-1]) }
       $restartNeeded = $false
       foreach ($f in $files) {
-        $p = "$d\install\$f"
+        $p = "$inst\$f"
         if ($checkpoint) { $exe = 'dism.exe'; $a = "/online /add-package /packagepath:`"$p`" /quiet /norestart" }
         else { $exe, $a = Get-InstallerCommand $p $f }
         Write-KitLog "running $exe $a"
@@ -109,6 +110,6 @@ try {
   }
 } catch { $failed = $true; $log += "FAILED  $_"; Write-KitLog "FAILED $_" }
 Write-KitLog "finished, restart needed=$reboot"
-Remove-Item "$d\install" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item $inst -Recurse -Force -ErrorAction SilentlyContinue
 ConvertTo-Json -Depth 4 -InputObject @{ reboot = $reboot; scheduled = $scheduled; failed = $failed; log = @($log); results = @($results) } | Set-Content "$d\deploy.tmp" -Encoding UTF8
 Move-Item "$d\deploy.tmp" "$d\deploy.json" -Force
