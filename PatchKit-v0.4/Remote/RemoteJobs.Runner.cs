@@ -39,7 +39,8 @@ static partial class RemoteJobs
         catch (TimeoutException) { throw new TimeoutException("No answer. The PC is off, asleep, not on this network, or a firewall blocks port 445."); }
         var share = $@"\\{host}\ADMIN$";
         int rc = WNetAddConnection2(new NetResource { Remote = share }, Session.User == "" ? null : Session.Pass, Session.User == "" ? null : Session.User, 0);
-        if (rc != 0 && rc != 1219) throw new Win32Exception(rc);
+        if (rc == 1219) throw new Exception($"Windows already has a connection to {host} with different credentials. Close it (net use /delete) and try again.");
+        if (rc != 0) throw new Win32Exception(rc);
         bool clean = false;   // true when nothing of ours is running, so the PC can be tidied
         bool installStarted = false;
         FileStream held = null;
