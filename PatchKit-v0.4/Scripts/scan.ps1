@@ -24,9 +24,20 @@ try {
   }
 } catch { Write-KitLog "network cards not read: $_" }
 function Find-Updates {
-  $q = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher()
-  $q.ServerSelection = 2   # Windows Update online
-  $r = $q.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
+  $session = New-Object -ComObject Microsoft.Update.Session
+  $q = $session.CreateUpdateSearcher()
+  if (Test-Path "$d\offline.flag") {
+    $cab = Join-Path (Split-Path $d -Parent) 'wsusscn2.cab'
+    if (-not (Test-Path $cab)) { throw 'wsusscn2.cab not found on PC' }
+    $mgr = New-Object -ComObject Microsoft.Update.ServiceManager
+    $svc = $mgr.AddScanPackageService('Offline Sync Service', $cab, 1)
+    $q.ServerSelection = 3   # ssOthers (offline scan cab)
+    $q.ServiceID = $svc.ServiceID
+    $r = $q.Search("IsInstalled=0 and Type='Software'")
+  } else {
+    $q.ServerSelection = 2   # Windows Update online
+    $r = $q.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
+  }
   if ($r.ResultCode -ne 2) { throw "Search incomplete, result code $($r.ResultCode)" }
   return $r
 }
