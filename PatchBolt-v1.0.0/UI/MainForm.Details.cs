@@ -69,6 +69,8 @@ partial class MainForm
         var mirrors = new List<(ToolStripItem Item, ToolStripItem Source)>();
         void Mirror(string text, ToolStripItem source) => mirrors.Add((menu.Items.Add(text, null, (_, _) => source.PerformClick()), source));
         menu.Items.Add("Details", null, (_, _) => tabs.SelectedIndex = 2);
+        menu.Items.Add("Select all devices", null, (_, _) => devices.SelectAll());
+        menu.Items.Add("Clear device selection", null, (_, _) => devices.ClearSelection());
         menu.Items.Add(new ToolStripSeparator());
         Mirror("Scan", scan); Mirror("Verify and rescan", restart); Mirror("Restart", reboot); Mirror("Wake on LAN", wake); Mirror("Show installed", show);
         menu.Items.Add(new ToolStripSeparator());
