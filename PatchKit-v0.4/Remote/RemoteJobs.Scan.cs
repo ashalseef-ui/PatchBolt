@@ -7,6 +7,12 @@ static partial class RemoteJobs
     {
         if (OfflineScan && !File.Exists(Repository.WsusScanFile))
             throw new FileNotFoundException("Offline scan is enabled, but wsusscn2.cab is missing from the repository. Download it via More tools > Offline scan (wsusscn2.cab).");
+        if (OfflineScan)
+        {
+            var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(Repository.WsusScanFile);
+            if (age.TotalDays > 35)
+                Logger.Log(host, $"wsusscn2.cab is {(int)age.TotalDays} days old — delete it and re-enable Offline scan to fetch the latest catalog", "WARN");
+        }
         using var json = JsonDocument.Parse(await Remote(host, "scan", Script, async dir =>
         {
             if (!OfflineScan) return;
@@ -84,9 +90,9 @@ static partial class RemoteJobs
         var status = pending ? (requested.Any(Broke) ? "Failed, reboot pending" : "Reboot pending")
             : left.Any(Broke) ? "Failed" : left.Count > 0 ? "Incomplete" : ups.Count == 0 ? "Compliant" : "Missing patches";
         var note = left.Count > 0 ? $"{left.Count} requested update(s) still missing. See Messages" : "";
-        if (note == "" && ups.Count == 0 && IsEolBuild(os, build))
+        if (note == "" && ups.Count == 0 && OsLifecycle.Check(os, build, DateTime.UtcNow) is { } eol)
         {
-            note = $"OS build {build} is End of Service (EOL) — no updates offered";
+            note = eol;
             Logger.Log(host, note, "WARN");
         }
         Exec("UPDATE devices SET os=@p1,build=COALESCE(NULLIF(@p2,''),build),subnet=COALESCE(NULLIF(@p3,''),subnet),ip=@p4,loggeduser=@p5,status=@p6,lastscan=@p7,note=@p8 WHERE name=@p0",
@@ -95,16 +101,5 @@ static partial class RemoteJobs
         Exec(@"UPDATE patches SET (size,urls,verified)=(SELECT o.size,o.urls,1 FROM patches o WHERE o.title=patches.title AND o.verified=1 LIMIT 1)
             WHERE device=@p0 AND EXISTS(SELECT 1 FROM patches o WHERE o.title=patches.title AND o.verified=1)", host);
         tx.Commit();
-    }
-
-    static bool IsEolBuild(string os, string build)
-    {
-        if (!int.TryParse(build, out int b) || os.Contains("Server", StringComparison.OrdinalIgnoreCase) || os.Contains("LTSC", StringComparison.OrdinalIgnoreCase))
-            return false;
-        if (os.Contains("Windows 11", StringComparison.OrdinalIgnoreCase))
-            return b < 26100;   // 21H2 (22000), 22H2 (22621), 23H2 (22631) Home/Pro are EOL
-        if (os.Contains("Windows 10", StringComparison.OrdinalIgnoreCase))
-            return b < 19045 || DateTime.UtcNow >= new DateTime(2025, 10, 14);
-        return false;
     }
 }
