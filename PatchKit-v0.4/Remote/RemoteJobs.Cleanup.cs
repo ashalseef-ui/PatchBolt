@@ -8,7 +8,8 @@ static partial class RemoteJobs
         if (!await WakeOnLan.Reachable(host, ct)) throw new TimeoutException("The PC is not reachable. Cleanup is still pending");
         var share = $@"\\{host}\ADMIN$";
         int rc = WNetAddConnection2(new NetResource { Remote = share }, Session.User == "" ? null : Session.Pass, Session.User == "" ? null : Session.User, 0);
-        if (rc != 0 && rc != 1219) throw new Win32Exception(rc);
+        if (rc == 1219) throw new Exception($"Windows already has a connection to {host} with different credentials. Close it (net use /delete) and try again.");
+        if (rc != 0) throw new Win32Exception(rc);
         FileStream held = null;
         try
         {
@@ -27,7 +28,7 @@ static partial class RemoteJobs
                 }
             foreach (var name in ours) root.DeleteTask(name, 0);
             var mine = held; held = null;
-            if (!await CollectAndClean(host, folder, mine)) throw new IOException("Some files could not be removed. Cleanup is still pending");
+            if (!await CollectAndClean(host, folder, null, mine)) throw new IOException("Some files could not be removed. Cleanup is still pending");
             return JobResult.Done("Cleaned up");
         }
         finally { held?.Dispose(); WNetCancelConnection2(share, 0, false); }
