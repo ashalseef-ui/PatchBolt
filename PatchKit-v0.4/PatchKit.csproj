@@ -2,11 +2,11 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <!-- Set the version here only. The app name, exe name and file version follow it. -->
-    <ShortVersion>0.4</ShortVersion>
-    <Version>$(ShortVersion).0</Version>
-    <AssemblyName>PatchKit-v$(ShortVersion)</AssemblyName>
-    <Product>PatchKit-v$(ShortVersion)</Product>
-    <AssemblyTitle>PatchKit-v$(ShortVersion)</AssemblyTitle>
+    <ShortVersion>1.0.0</ShortVersion>
+    <Version>$(ShortVersion)</Version>
+    <AssemblyName>PatchBolt-v$(ShortVersion)</AssemblyName>
+    <Product>PatchBolt-v$(ShortVersion)</Product>
+    <AssemblyTitle>PatchBolt-v$(ShortVersion)</AssemblyTitle>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
