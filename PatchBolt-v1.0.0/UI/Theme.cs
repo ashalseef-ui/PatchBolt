@@ -5,7 +5,7 @@ using System.Drawing.Drawing2D;
 // Look and feel only: colours, fonts, renderers and small drawing helpers. No app logic here.
 static class Theme
 {
-    public static readonly Color
+    public static Color
         Canvas = Hex(0x0E1013), Surface = Hex(0x15181D), Raised = Hex(0x1E2229), Well = Hex(0x0A0C0F),
         PanelHead = Hex(0x1A1E24), Line = Hex(0x2B313B),
         Ink = Hex(0xF3F5F7), Text = Hex(0xD8DDE4), Muted = Hex(0x8D97A5), Faint = Hex(0x555E6B),
@@ -16,6 +16,10 @@ static class Theme
         Warn = Hex(0xF59E0B), WarnSoft = Hex(0x2D220D),
         High = Hex(0xF97316), HighSoft = Hex(0x301A0D),
         NeutralSoft = Hex(0x20252E);
+    public static void SetAccent(Color accent, Color dark, Color soft)
+    {
+        Accent = accent; AccentDark = dark; AccentSoft = soft;
+    }
     public static readonly Color Edge = Hex(0x39414E), Hover = Hex(0x262C36);
     static Color Hex(int v) => Color.FromArgb(255, Color.FromArgb(v));
 
