@@ -57,7 +57,7 @@ static partial class DeviceStore
         Database.Sql("DELETE FROM outcome");
         Database.Sql("DELETE FROM devices");
         Database.Sql("VACUUM");
-        foreach (var f in new[] { "patchkit.log", "patchkit.log.1", "repo.txt", "layout.txt", "filters.txt", "groupby.txt", "speed.txt", "progress.txt" }) File.Delete(Path.Combine(App.Data, f));
+        foreach (var f in new[] { "patchkit.log", "patchkit.log.1", "repo.txt", "layout.txt", "filters.txt", "groupby.txt", "speed.txt", "bandwidth.txt", "progress.txt" }) File.Delete(Path.Combine(App.Data, f));
         Session.Logout();
         Repository.Repo = Repository.DefaultRepo;
         Directory.CreateDirectory(Repository.Repo);
