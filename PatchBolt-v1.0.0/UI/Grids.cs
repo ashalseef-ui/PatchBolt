@@ -17,6 +17,7 @@ static class Grids
     {
         g.Name = name;
         g.AllowUserToOrderColumns = true;
+        g.AllowUserToResizeColumns = true;
         if (orders.Count == 0 && File.Exists(LayoutFile))
             foreach (var p in File.ReadAllLines(LayoutFile).Select(l => l.Split('=', 2)).Where(p => p.Length == 2)) orders[p[0]] = p[1].Replace("size_gb", "size");
         g.CellFormatting += (_, e) =>
@@ -76,7 +77,7 @@ static class Grids
         else if (g.Name == "missing")
         {
             int i = 0;
-            foreach (var n in new[] { "select", "severity", "title", "size", "devices", "repo", "kb", "results", "lastscan", "size_source" })
+            foreach (var n in new[] { "select", "kb", "severity", "title", "size", "devices", "repo", "results", "lastscan", "size_source" })
                 if (g.Columns.Contains(n)) g.Columns[n].DisplayIndex = i++;
         }
         foreach (DataGridViewColumn c in g.Columns)
