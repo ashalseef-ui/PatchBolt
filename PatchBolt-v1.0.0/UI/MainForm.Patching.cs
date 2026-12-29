@@ -5,7 +5,7 @@ partial class MainForm
         var names = Selected();
         if (names.Count == 0) { Say("", "Select devices first"); return; }
         var recent = names.Where(n => RemoteJobs.RecentlyScanned(n, 24)).ToList();
-        if (recent.Count > 0 && MessageBox.Show(this, $"{recent.Count} PC(s) were scanned in the last 24 hours.\n\nYes: reuse those results.\nNo: scan them again.", "Scan", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+        if (recent.Count > 0 && Dialogs.Ask(this, "Scan", $"{recent.Count} PC(s) were scanned in the last 24 hours.\n\nReuse those results, or scan them again?", "Reuse", "Scan again"))
         {
             foreach (var n in recent) Track(n, "Scan", "Done", "Recent scan reused");
             names = names.Except(recent).ToList();
@@ -15,7 +15,7 @@ partial class MainForm
         var eolRows = Database.Sql("SELECT name, note FROM devices WHERE note LIKE '%End of Service%'").Rows.Cast<DataRow>()
             .Where(r => Selected().Contains(r[0].ToString(), StringComparer.OrdinalIgnoreCase)).ToList();
         if (eolRows.Count > 0)
-            MessageBox.Show(this, string.Join("\n", eolRows.Select(r => $"• {r[0]}: {r[1]}")), "End of Service (EOL) Devices", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            Dialogs.Alert(this, "End of Service (EOL) Devices", string.Join("\n", eolRows.Select(r => $"• {r[0]}: {r[1]}")), warn: true);
     }
 
     async Task Download(CancellationToken ct)
@@ -30,7 +30,7 @@ partial class MainForm
             int unknown = usable.Count(u => u.Row["size"] is DBNull);
             state.Text = "Checking existing files...";
             var have = await Task.Run(() => urls.Where(u => Repository.Exists(Repository.RepoFile(u))).ToHashSet(), ct);
-            if (MessageBox.Show(this, $"Folder: {Repository.Repo}\nSelected updates: {Format.Size(size)}{(unknown > 0 ? $" plus {unknown} of unknown size" : "")}\n\nAlready there (will skip): {have.Count}\nTo download: {urls.Count - have.Count}", "Confirm download", MessageBoxButtons.OKCancel) != DialogResult.OK) { Logger.Log("", "Download not confirmed"); return; }
+            if (!Dialogs.Ask(this, "Confirm download", $"Folder: {Repository.Repo}\nSelected updates: {Format.Size(size)}{(unknown > 0 ? $" plus {unknown} of unknown size" : "")}\n\nAlready there (will skip): {have.Count}\nTo download: {urls.Count - have.Count}", "Download", "Cancel")) { Logger.Log("", "Download not confirmed"); return; }
             foreach (var u in have)
             {
                 var name = Path.GetFileName(Repository.RepoFile(u));
@@ -150,8 +150,7 @@ partial class MainForm
         int noPackage = urls.Count(u => !Repository.Installable(u));
         var need = await Task.Run(() => urls.Where(Repository.Installable).SelectMany(u => u).Distinct().Where(u => !Repository.Exists(Repository.RepoFile(u))).ToList(), ct);
         if (!ConfirmDeploy(names, titles, need.Count, noPackage, out var mode, out var startAt, out var who, out var pilotFirst)) { Say("", "Deploy not started"); return; }
-        if (need.Count > 0 && !await Fetch(need, ct) && MessageBox.Show(this, "Some downloads failed (see Messages). Deploy only the updates that are ready?", "Download failed",
-            MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        if (need.Count > 0 && !await Fetch(need, ct) && !Dialogs.Ask(this, "Download failed", "Some downloads failed (see Messages). Deploy only the updates that are ready?", "Deploy ready", "Cancel", danger: true, defaultNo: true)) return;
         var pilots = new List<string>();
         if (pilotFirst && (pilots = ChoosePilots(names)).Count == 0) { Say("", "Deploy not started: no pilot PCs chosen"); return; }
         var restart = mode == RestartAuto;
@@ -303,7 +302,7 @@ partial class MainForm
         var device = installedDevice;
         if (device == "" || kbs.Count != 1) { Say("", "Click Show installed, then select one update"); return; }
         if (!MayRemove(SelectedUpdate())) return;
-        if (MessageBox.Show(this, $"Uninstall {kbs[0]} from {device}?\nThis can remove a security fix.", "Uninstall", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) { Logger.Log(device, "Uninstall not confirmed: " + kbs[0]); return; }
+        if (!Dialogs.Ask(this, "Uninstall", $"Uninstall {kbs[0]} from {device}?\nThis can remove a security fix.", "Uninstall", "Cancel", danger: true, defaultNo: true)) { Logger.Log(device, "Uninstall not confirmed: " + kbs[0]); return; }
         if (await AsConfirmed("uninstall", new() { device }, () => Each(new() { device }, "Uninstall " + kbs[0], 1, ct, (n, t) => Reports.Audited(n, "Uninstall " + kbs[0], async () =>
             await RemoteJobs.Uninstall(n, kbs[0], t)
                 ? JobResult.Done(kbs[0] + " removed. Restart the PC to finish") with { RestartNeeded = true } : JobResult.Done(kbs[0] + " removed")))))
@@ -322,8 +321,7 @@ partial class MainForm
             only = $"Only the {waiting.Count} waiting for a restart will be restarted. The other {names.Count - waiting.Count} selected PC(s) are left alone.\n\n";
             names = waiting;
         }
-        if (MessageBox.Show(this, $"{only}Restart {names.Count} PC(s) in 60 seconds?\nUnsaved work on them will be lost. Stop task cancels the restart during the countdown.\n\n{string.Join("\n", names.Take(10))}{(names.Count > 10 ? $"\nand {names.Count - 10} more" : "")}",
-            "Restart PCs", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+        if (!Dialogs.Ask(this, "Restart PCs", $"{only}Restart {names.Count} PC(s) in 60 seconds?\nUnsaved work on them will be lost. Stop task cancels the restart during the countdown.\n\n{string.Join("\n", names.Take(10))}{(names.Count > 10 ? $"\nand {names.Count - 10} more" : "")}", "Restart", "Cancel", danger: true, defaultNo: true)) return;
         await AsConfirmed("restart", names, async () =>
         {
             var results = await Each(names, "Restart", 16, ct, (n, t) => PcJobs.Restart(n, 60, t), abandon: false);
@@ -337,8 +335,7 @@ partial class MainForm
     {
         var names = Selected();
         if (names.Count == 0) { Say("", "Select devices first"); return; }
-        if (MessageBox.Show(this, $"Change settings on {names.Count} PC(s) so they can be woken?\nFast Startup is turned off and wake is enabled on wired network cards.",
-            "Enable Wake-on-LAN", MessageBoxButtons.OKCancel) != DialogResult.OK) return;
+        if (!Dialogs.Ask(this, "Enable Wake-on-LAN", $"Change settings on {names.Count} PC(s) so they can be woken?\nFast Startup is turned off and wake is enabled on wired network cards.", "Enable", "Cancel")) return;
         await AsConfirmed("enable wake", names, () => Each(names, "Enable wake", 8, ct, (n, t) => Reports.Audited(n, "Enable Wake-on-LAN", async () => JobResult.Done(await RemoteJobs.EnableWake(n, t)))));
     }
 
