@@ -29,8 +29,8 @@ static partial class RemoteJobs
         catch (IOException) { throw new Exception("Another " + App.Name + " is working on this PC. Try again later"); }
     }
 
-    // Copies a script to the PC, runs it as SYSTEM and returns its JSON result
-    static async Task<string> Remote(string host, string job, string script, Action<string> prepare, int minutes, bool stoppable, CancellationToken ct)
+    // Copies a script to an isolated per-job folder on the PC, runs it as SYSTEM and returns its JSON result
+    static async Task<string> Remote(string host, string job, string script, Func<string, Task> prepare, int minutes, bool stoppable, CancellationToken ct)
     {
         App.Status(host, "Connecting...");
         Logger.Log(host, $"Remote {job}: connecting on port 445");
@@ -44,30 +44,33 @@ static partial class RemoteJobs
         bool clean = false;   // true when nothing of ours is running, so the PC can be tidied
         bool installStarted = false;
         FileStream held = null;
+        string id = Guid.NewGuid().ToString("N")[..12];
+        string baseDir = Path.Combine(share, "PatchKit");
+        string dir = Path.Combine(baseDir, "pk-" + id);
+        string taskName = $"PatchKit_{job}_{id}";
         try
         {
             dynamic ts = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
             if (Session.User == "") ts.Connect(host);
             else { var p = Session.User.Split('\\'); ts.Connect(host, p[^1], p.Length > 1 ? p[0] : "", Session.Pass); }
             dynamic root = ts.GetFolder("\\");
-            var dir = Path.Combine(share, "PatchKit");
             Database.Sql("INSERT OR IGNORE INTO cleanup VALUES(@p0)", host);
-            Directory.CreateDirectory(dir);
-            MakePrivate(dir);
-            held = LockPc(dir);
+            Directory.CreateDirectory(baseDir);
+            MakePrivate(baseDir);
+            held = LockPc(baseDir);
             foreach (dynamic t in root.GetTasks(1))
                 if (((string)t.Name).StartsWith("PatchKit") && (int)t.State == 4) throw new Exception("A " + App.Name + " job is still running on this PC");
 
-            foreach (var old in new[] { "scan", "list", "deploy", "remove", "reboot", "restart", "check", "wol", "relay", "msi" })
-                try { root.DeleteTask("PatchKit_" + old, 0); } catch { }   // leftovers of an interrupted session; none is running
+            foreach (dynamic t in root.GetTasks(1))
+                if (((string)t.Name).StartsWith("PatchKit"))
+                    try { root.DeleteTask((string)t.Name, 0); } catch { }   // leftovers of an interrupted session; none is running
+            Directory.CreateDirectory(dir);
             clean = true;
             var result = Path.Combine(dir, job + ".json");
-            File.Delete(result);
-            File.Delete(Path.Combine(dir, "job.json"));   // never reuse an old request
             var allow = Path.Combine(dir, "allow-server.flag");
-            if (ServerGuard.ServerOk.Contains(host)) File.WriteAllText(allow, "confirmed"); else File.Delete(allow);
-            prepare(dir);
-            File.WriteAllText(Path.Combine(dir, job + ".ps1"), script + SelfClean(job));
+            if (ServerGuard.ServerOk.Contains(host)) File.WriteAllText(allow, "confirmed");
+            await prepare(dir);
+            File.WriteAllText(Path.Combine(dir, job + ".ps1"), script + SelfClean(job, taskName));
 
             ct.ThrowIfCancellationRequested();   // Stop pressed while connecting or copying: start nothing
             dynamic def = ts.NewTask(0);
@@ -78,8 +81,8 @@ static partial class RemoteJobs
             def.Settings.StopIfGoingOnBatteries = false;
             dynamic act = def.Actions.Create(0);
             act.Path = "powershell.exe";
-            act.Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"%SystemRoot%\\PatchKit\\{job}.ps1\"";
-            dynamic task = root.RegisterTaskDefinition("PatchKit_" + job, def, 6, "SYSTEM", null, 5);
+            act.Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"%SystemRoot%\\PatchKit\\pk-{id}\\{job}.ps1\"";
+            dynamic task = root.RegisterTaskDefinition(taskName, def, 6, "SYSTEM", null, 5);
             bool finished = false;
             try
             {
@@ -105,7 +108,7 @@ static partial class RemoteJobs
             {
                 // never kill a running install
                 clean = finished || stoppable;
-                if (finished || stoppable) try { task.Stop(0); root.DeleteTask("PatchKit_" + job, 0); } catch { }
+                if (finished || stoppable) try { task.Stop(0); root.DeleteTask(taskName, 0); } catch { }
             }
             return File.ReadAllText(result);
         }
@@ -116,7 +119,7 @@ static partial class RemoteJobs
         }
         finally
         {
-            if (clean && held != null) await CollectAndClean(host, Path.Combine(share, "PatchKit"), held);
+            if (clean && held != null) await CollectAndClean(host, baseDir, dir, held);
             else held?.Dispose();
             WNetCancelConnection2(share, 0, false);
         }
@@ -151,37 +154,48 @@ static partial class RemoteJobs
 
     // Runs on the PC when the script ends, so it cleans up even if PatchKit has gone.
     // Only the log and the result stay, for PatchKit to collect.
-    static string SelfClean(string job) => $$"""
+    static string SelfClean(string job, string taskName) => $$"""
 
-        Get-ChildItem "$env:SystemRoot\PatchKit" -ErrorAction SilentlyContinue |
+        Get-ChildItem $PSScriptRoot -ErrorAction SilentlyContinue |
           Where-Object { $_.Name -notlike 'patchkit.log*' -and $_.Name -ne '{{job}}.json' } |
           Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-        schtasks.exe /delete /tn PatchKit_{{job}} /f 2>&1 | Out-Null
+        schtasks.exe /delete /tn {{taskName}} /f 2>&1 | Out-Null
         """;
 
     public static string PcFolder(string host) => Path.Combine(Repository.Repo, string.Concat(host.Split(Path.GetInvalidFileNameChars())));
 
-    // Moves the PC's log into repo\<PC name>, then removes everything PatchKit put on the PC
-    static async Task<bool> CollectAndClean(string host, string dir, FileStream held)
+    // Moves the PC's log into repo\<PC name>, then removes the per-job folder (and PatchKit\ if empty)
+    static async Task<bool> CollectAndClean(string host, string baseDir, string jobDir, FileStream held)
     {
         using var first = held;
         for (int attempt = 1; attempt <= 3; attempt++)
         {
             try
             {
-                if (!Directory.Exists(dir)) { Database.Sql("DELETE FROM cleanup WHERE device=@p0", host); return true; }
-                held ??= new FileStream(Path.Combine(dir, "console.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
-                var logs = new[] { "patchkit.log.1", "patchkit.log" }.Select(f => Path.Combine(dir, f)).Where(File.Exists).ToList();
-                if (logs.Count > 0)
+                if (!Directory.Exists(baseDir)) { Database.Sql("DELETE FROM cleanup WHERE device=@p0", host); return true; }
+                held ??= new FileStream(Path.Combine(baseDir, "console.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+                if (jobDir != null && Directory.Exists(jobDir))
                 {
-                    Directory.CreateDirectory(PcFolder(host));
-                    foreach (var log in logs) { File.AppendAllText(Path.Combine(PcFolder(host), "patchkit.log"), File.ReadAllText(log)); File.Delete(log); }
+                    var logs = new[] { "patchkit.log.1", "patchkit.log" }.Select(f => Path.Combine(jobDir, f)).Where(File.Exists).ToList();
+                    if (logs.Count > 0)
+                    {
+                        Directory.CreateDirectory(PcFolder(host));
+                        foreach (var log in logs) { File.AppendAllText(Path.Combine(PcFolder(host), "patchkit.log"), File.ReadAllText(log)); File.Delete(log); }
+                    }
+                    Directory.Delete(jobDir, true);
                 }
-                foreach (var sub in Directory.GetDirectories(dir)) Directory.Delete(sub, true);
-                foreach (var file in Directory.GetFiles(dir).Where(f => Path.GetFileName(f) != "console.lock")) File.Delete(file);
+                else
+                {
+                    foreach (var sub in Directory.GetDirectories(baseDir)) Directory.Delete(sub, true);
+                    foreach (var file in Directory.GetFiles(baseDir).Where(f => Path.GetFileName(f) != "console.lock")) File.Delete(file);
+                }
+                bool anyLeft = Directory.GetDirectories(baseDir).Length > 0 || Directory.GetFiles(baseDir).Any(f => Path.GetFileName(f) != "console.lock");
                 held.Dispose(); held = null;
-                Directory.Delete(dir);   // not recursive: if another console has just started here, its files stay
-                Database.Sql("DELETE FROM cleanup WHERE device=@p0", host);
+                if (!anyLeft)
+                {
+                    Directory.Delete(baseDir);   // not recursive: if another console has just started here, its files stay
+                    Database.Sql("DELETE FROM cleanup WHERE device=@p0", host);
+                }
                 return true;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
