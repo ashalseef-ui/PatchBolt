@@ -12,7 +12,8 @@ try {
     $svc = Get-Service -Name $_ -ErrorAction SilentlyContinue
     if ($svc -and $svc.StartType -eq 'Disabled') { $_ }
   })
-  $o = @{ ok = $true; free = [long]$disk.FreeSpace; pending = [bool]$pending; battery = [bool]$battery; disabledServices = @($disabled) }
+  $busy = @(Get-Process TiWorker, TrustedInstaller, msiexec -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName } | Sort-Object -Unique)
+  $o = @{ ok = $true; free = [long]$disk.FreeSpace; pending = [bool]$pending; battery = [bool]$battery; disabledServices = @($disabled); busyProcesses = @($busy) }
 } catch { $o = @{ ok = $false; error = "$_" } }
 ConvertTo-Json -InputObject $o | Set-Content "$d\check.tmp" -Encoding UTF8
 Move-Item "$d\check.tmp" "$d\check.json" -Force
