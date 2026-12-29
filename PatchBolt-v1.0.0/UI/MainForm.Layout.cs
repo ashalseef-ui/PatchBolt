@@ -23,12 +23,12 @@ partial class MainForm
     // Top industrial command bar: wordmark, mode tag, repo link, activity log, tools, account
     ToolStrip BuildHeader(ToolStripDropDownButton more)
     {
-        var header = new ToolStrip { ShowItemToolTips = false, Dock = DockStyle.Top, AutoSize = false, Height = Theme.Px(44) };
+        var header = new ToolStrip { ShowItemToolTips = false, Dock = DockStyle.Top, AutoSize = false, Height = Theme.Px(48) };
         Theme.Style(header, Theme.PanelHead);
         header.Padding = Pad(10, 4);
 
         ToolStripItem badge = Theme.Logo != null
-            ? new ToolStripLabel { Image = Theme.Logo, ImageScaling = ToolStripItemImageScaling.SizeToFit, AutoSize = false, Size = new Size(Theme.Px(20), Theme.Px(20)), Margin = new Padding(0, Theme.Px(1), Theme.Px(6), 0) }
+            ? new ToolStripLabel { Image = Theme.Logo, ImageScaling = ToolStripItemImageScaling.SizeToFit, AutoSize = false, Size = new Size(Theme.Px(30), Theme.Px(30)), Margin = new Padding(0, Theme.Px(1), Theme.Px(8), 0) }
             : new ToolStripLabel("\u25A0") { Font = Theme.Bold, ForeColor = Theme.Accent, Margin = new Padding(0, 0, Theme.Px(6), 0) };
         var name = new ToolStripLabel(App.Name.ToUpperInvariant()) { Font = Theme.Title, ForeColor = Theme.Ink, Margin = new Padding(0, 0, Theme.Px(10), 0) };
         var div = new ToolStripSeparator { Margin = new Padding(Theme.Px(2), Theme.Px(6), Theme.Px(10), Theme.Px(6)) };
