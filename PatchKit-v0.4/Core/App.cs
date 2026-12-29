@@ -5,13 +5,13 @@ static partial class App
     public static Action<string, int> Progress = (_, _) => { };
     public static Action<string, string> Status = (_, _) => { };
 
-    public static readonly string Name = VersionedName();   // shown to people; data files and remote folder stay "PatchKit"
+    public static readonly string Name = VersionedName();
 
     // The version is set once, in PatchKit.csproj
     static string VersionedName()
     {
         var v = typeof(App).Assembly.GetName().Version;
-        return $"PatchKit-v{v.Major}.{v.Minor}";
+        return $"PatchBolt-v{v.Major}.{v.Minor}.{v.Build}";
     }
 
     public static void Init()
@@ -27,7 +27,7 @@ static partial class App
         try { Directory.CreateDirectory(Repository.Repo); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Warning = $"Cannot use repository {Repository.Repo}. Using the folder next to PatchKit.";
+            Warning = $"Cannot use repository {Repository.Repo}. Using the folder next to PatchBolt.";
             Repository.Repo = Path.Combine(AppContext.BaseDirectory, "repo");
             Directory.CreateDirectory(Repository.Repo);
         }
