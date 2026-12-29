@@ -72,7 +72,11 @@ static partial class Catalog
                     Database.Sql("UPDATE patches SET size=@p1, urls=@p2, verified=1 WHERE title=@p0", title, p.Size, string.Join("\n", p.Urls));
                     report(kb, $"Catalog package: {Format.Size(p.Size)}", false);
                 }
-                else report(kb, "No exact catalog match. Size unknown; no repo package, so deploy will skip it", false);
+                else
+                {
+                    Database.Sql("UPDATE patches SET verified=-1 WHERE title=@p0", title);
+                    report(kb, "No exact catalog match. Size unknown; no repo package, so deploy will skip it", false);
+                }
             }
             catch (Exception ex) when (ex is HttpRequestException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
             {
