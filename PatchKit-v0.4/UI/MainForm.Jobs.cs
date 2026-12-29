@@ -73,7 +73,7 @@ partial class MainForm : IJobUi
         catch (Exception ex) { Logger.LogError("", name + " stopped", ex); Say("", Errors.Explain(ex), true); }
         finally
         {
-            Database.Sql("DELETE FROM jobs");   // not reached if PatchKit is killed, which is what start-up looks for
+            Database.Sql("DELETE FROM jobs");   // not reached if PatchBolt is killed, which is what start-up looks for
             if (RemoteJobs.CleanupPending() is { Count: > 0 } left) Say("", "Cleanup is left on: " + string.Join(", ", left) + ". Use More tools > Clean up leftovers");
             Logger.Log("", $"{name} finished with {errors} error(s)");
             if (name is "Patching" or "Scanning" or "Deploying" or "Restarting")
