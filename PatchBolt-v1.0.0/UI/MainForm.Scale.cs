@@ -61,9 +61,9 @@ partial class MainForm
                 Say("", "Offline scan turned off (Scan will query Windows Update online)");
                 return;
             }
-            if (!File.Exists(Repository.WsusScanFile) && MessageBox.Show(this,
+            if (!File.Exists(Repository.WsusScanFile) && !Dialogs.Ask(this, "Offline scan",
                 $"Offline scan uses Microsoft's wsusscn2.cab (~700 MB) so target PCs need zero internet access.\n\nDownload it now to:\n{Repository.WsusScanFile}",
-                "Offline scan", MessageBoxButtons.OKCancel, MessageBoxIcon.Information) != DialogResult.OK) return;
+                "Download", "Cancel")) return;
             if (!File.Exists(Repository.WsusScanFile))
                 await Run("Downloading wsusscn2.cab", ct => Fetch(new List<string> { Repository.WsusScanUrl }, ct));
             if (!File.Exists(Repository.WsusScanFile)) return;
