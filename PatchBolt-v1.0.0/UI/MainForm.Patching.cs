@@ -12,6 +12,10 @@ partial class MainForm
         }
         if (names.Count > 0) await Each(names, "Scan", 8, ct, async (n, t) => { await RemoteJobs.Scan(n, t); return JobResult.Done("Scanned"); }, true);
         await CheckSizes(ct);
+        var eolRows = Database.Sql("SELECT name, note FROM devices WHERE note LIKE '%End of Service%'").Rows.Cast<DataRow>()
+            .Where(r => Selected().Contains(r[0].ToString(), StringComparer.OrdinalIgnoreCase)).ToList();
+        if (eolRows.Count > 0)
+            MessageBox.Show(this, string.Join("\n", eolRows.Select(r => $"• {r[0]}: {r[1]}")), "End of Service (EOL) Devices", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     async Task Download(CancellationToken ct)
