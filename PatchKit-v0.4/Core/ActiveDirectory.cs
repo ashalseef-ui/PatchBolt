@@ -2,7 +2,7 @@ using System.DirectoryServices;
 
 // Groups holds one "Parent / Child" path for every way the computer belongs to an AD group, directly or through sub-groups
 record AdPc(string Name, string Os, string Ou, bool Server, string Path,
-    bool Dc, string Build, string Location, List<string> Groups, List<string> MemberOf);
+    bool Dc, string Build, string Location, List<string> Groups, List<string> MemberOf, string AdGuid = "");
 
 static partial class ActiveDirectory
 {
@@ -13,7 +13,7 @@ static partial class ActiveDirectory
         using var root = searchBase == "" ? new DirectoryEntry() : new DirectoryEntry("LDAP://" + searchBase);
         using var search = new DirectorySearcher(root, "(&(objectCategory=computer)(!(userAccountControl:1.2.840.113556.1.4.803:=2)))") { PageSize = 500 };
         search.PropertiesToLoad.AddRange(new[] { "name", "operatingSystem", "distinguishedName", "lastLogonTimestamp", "servicePrincipalName",
-            "operatingSystemVersion", "userAccountControl", "primaryGroupID", "location", "memberOf" });
+            "operatingSystemVersion", "userAccountControl", "primaryGroupID", "location", "memberOf", "objectGUID" });
         var found = new List<AdPc>();
         int skipped = 0;
         using var results = search.FindAll();
@@ -34,8 +34,9 @@ static partial class ActiveDirectory
             var chains = direct.SelectMany(g => GroupPaths(g, groups, new HashSet<string>(StringComparer.OrdinalIgnoreCase)))
                 .Distinct(StringComparer.OrdinalIgnoreCase).Take(200).ToList();
             var names = direct.Select(g => groups[g].Name).OrderBy(n => n).ToList();
+            var adGuid = r.Properties["objectGUID"].Count > 0 && r.Properties["objectGUID"][0] is byte[] gb && gb.Length == 16 ? new Guid(gb).ToString() : "";
             found.Add(new AdPc(Value("name"), os, ou, os.Contains("Server", StringComparison.OrdinalIgnoreCase), path,
-                dc, build, Value("location"), chains, names));
+                dc, build, Value("location"), chains, names, adGuid));
         }
         return (found, skipped);
     }
@@ -81,6 +82,7 @@ static partial class ActiveDirectory
         {
             if (!known.Contains(pc.Name)) added++;
             Database.Sql("INSERT OR IGNORE INTO devices(name,status) VALUES(@p0,'New')", pc.Name);
+            DeviceStore.CheckIdentity(pc.Name, pc.AdGuid, null);
             Database.Sql("UPDATE devices SET os=COALESCE(NULLIF(os,''),@p1), grp=COALESCE(NULLIF(grp,''),@p2) WHERE name=@p0",
                 pc.Name, pc.Os, byOu ? pc.Ou : pc.Server ? "Servers" : "Workstations");
             Database.Sql("UPDATE devices SET ou=@p1 WHERE name=@p0", pc.Name, pc.Path);   // AD is the source for OUs
