@@ -1,4 +1,4 @@
-$d = "$env:SystemRoot\PatchKit"
+$d = $PSScriptRoot
 try {
   $lines = @(Get-Content "$d\relay.txt")
   $targets = @($lines[1].Split(',')) + '255.255.255.255'
