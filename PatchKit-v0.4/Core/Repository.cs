@@ -1,6 +1,8 @@
 static partial class Repository
 {
     public static string Repo = DefaultRepo;
+    public const string WsusScanUrl = "https://catalog.s.download.windowsupdate.com/microsoftupdate/v6/wsusscan/wsusscn2.cab";
+    public static string WsusScanFile => Path.Combine(Repo, "wsusscn2.cab");
     internal static readonly HttpClient Http = new() { Timeout = TimeSpan.FromHours(2) };
     internal static string DefaultRepo => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "patch-repository");
 
