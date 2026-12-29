@@ -153,8 +153,9 @@ partial class MainForm : Form
         state.TextAlign = ContentAlignment.MiddleLeft;
         state.TextChanged += (_, _) => state.ForeColor = state.Text.StartsWith("Finished with") ? Theme.Bad : cts != null ? Theme.Info : Theme.Muted;
         status.Renderer = new FlatRenderer();
-        Controls.AddRange(new Control[] { body, header, status });
-        BuildLock(body, header, status);
+        var ribbon = BuildRibbon(more);
+        Controls.AddRange(new Control[] { body, ribbon, header, status });
+        BuildLock(body, ribbon, header, status);
         // an error must not go unseen while the log is closed
         messageData.RowChanged += (_, e) => { if (e.Row["level"] as string == "ERROR") { ShowActivity(true); bottom.SelectedIndex = 1; } };
 
@@ -175,7 +176,7 @@ partial class MainForm : Form
         BuildDashboard(body, page, actionBar);
         WireEvents();
         BuildDeviceMenu();
-        BuildProgress(body, header);
+        BuildProgress(body, ribbon, header);
         foreach (var g in new[] { details, popupRows, popupMessages }) Tips.Grid(g);
         Tips.List(groupList); Tips.Combo(groupBy);
         foreach (var c in combos) Tips.Combo(c);
