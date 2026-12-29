@@ -1,4 +1,4 @@
-$d = "$env:SystemRoot\PatchKit"
+$d = $PSScriptRoot
 try {
   $disk = Get-WmiObject Win32_LogicalDisk -Filter "DeviceID='$env:SystemDrive'"
   $pending = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or
