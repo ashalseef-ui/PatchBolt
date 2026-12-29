@@ -2,7 +2,9 @@
 partial class MainForm
 {
     static string SpeedFile => Path.Combine(App.Data, "speed.txt");
+    static string BandwidthFile => Path.Combine(App.Data, "bandwidth.txt");
     static readonly (string Name, int Factor)[] Speeds = { ("Normal", 1), ("Faster (2x)", 2), ("Fastest (4x, heavy on the network)", 4) };
+    static readonly (string Name, int MBps)[] Bandwidths = { ("Unlimited", 0), ("50 MB/s (fast LAN)", 50), ("20 MB/s (shared LAN)", 20), ("10 MB/s (VPN / Wi-Fi)", 10) };
     int speed = 1;
     readonly System.Windows.Forms.Timer typing = new() { Interval = 300 };
 
@@ -13,6 +15,8 @@ partial class MainForm
     {
         typing.Tick += (_, _) => { typing.Stop(); Search(); };
         if (File.Exists(SpeedFile) && int.TryParse(File.ReadAllText(SpeedFile), out var saved) && Speeds.Any(s => s.Factor == saved)) speed = saved;
+        if (File.Exists(BandwidthFile) && int.TryParse(File.ReadAllText(BandwidthFile), out var savedBw) && Bandwidths.Any(b => b.MBps == savedBw))
+            RemoteJobs.BandwidthLimitMBps = savedBw;
         var menu = new ToolStripMenuItem("PCs at once");
         foreach (var (name, factor) in Speeds)
         {
@@ -28,5 +32,21 @@ partial class MainForm
         }
         menu.DropDown.Renderer = new FlatRenderer();
         more.DropDownItems.Add(menu);
+
+        var bwMenu = new ToolStripMenuItem("Copy speed limit");
+        foreach (var (name, mbps) in Bandwidths)
+        {
+            var item = new ToolStripMenuItem(name) { Checked = mbps == RemoteJobs.BandwidthLimitMBps };
+            item.Click += (_, _) =>
+            {
+                RemoteJobs.BandwidthLimitMBps = mbps;
+                foreach (ToolStripMenuItem other in bwMenu.DropDownItems) other.Checked = other == item;
+                try { File.WriteAllText(BandwidthFile, mbps.ToString()); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            };
+            bwMenu.DropDownItems.Add(item);
+        }
+        bwMenu.DropDown.Renderer = new FlatRenderer();
+        more.DropDownItems.Add(bwMenu);
     }
 }
