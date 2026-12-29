@@ -1,5 +1,6 @@
 $ErrorActionPreference = 'Stop'
-$d = "$env:SystemRoot\PatchKit"
+$d = $PSScriptRoot
+$inst = Join-Path (Split-Path $d -Parent) 'install'
 function Write-KitLog($m) { try { Add-Content "$d\patchkit.log" "$(Get-Date -Format s)`tmsi`t$m" } catch { } }
 $raw = "$d\msi-install.log"; $token = ''; $status = 'failed'
 try {
@@ -7,7 +8,7 @@ try {
   $job = Get-Content "$d\job.json" -Raw | ConvertFrom-Json
   Remove-Item "$d\job.json" -Force   # holds the token
   $token = $job.token
-  $p = "$d\install\$($job.file)"
+  $p = "$inst\$($job.file)"
   if ((Get-FileHash $p -Algorithm SHA256).Hash -ne $job.hash) { throw 'the copied file does not match the one you chose' }
   if ((Get-AuthenticodeSignature $p).Status -ne 'Valid') { throw 'the MSI is not validly signed' }
   $a = "/i `"$p`" /qn /norestart /l*v `"$raw`""
@@ -43,7 +44,7 @@ try {
 } catch { $msg = "FAILED: $_" }
 # keep the installer log, with the token removed
 try { if (Test-Path $raw) { Get-Content $raw | ForEach-Object { if ($token) { $_.Replace($token, '<token>') } else { $_ } } | Add-Content "$d\patchkit.log" } } catch { }
-Remove-Item $raw, "$d\install" -Recurse -Force -ErrorAction SilentlyContinue
+Remove-Item $raw, $inst -Recurse -Force -ErrorAction SilentlyContinue
 if ($token) { $msg = $msg.Replace($token, '<token>') }
 Write-KitLog $msg
 ConvertTo-Json -InputObject @{ message = $msg; status = $status } | Set-Content "$d\msi.tmp" -Encoding UTF8
