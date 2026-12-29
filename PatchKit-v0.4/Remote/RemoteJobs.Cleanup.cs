@@ -13,7 +13,7 @@ static partial class RemoteJobs
         FileStream held = null;
         try
         {
-            var folder = Path.Combine(share, "PatchKit");
+            var folder = Path.Combine(share, "PatchBolt");
             if (Directory.Exists(folder)) held = LockPc(folder);
             dynamic ts = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
             if (Session.User == "") ts.Connect(host);
@@ -21,7 +21,7 @@ static partial class RemoteJobs
             dynamic root = ts.GetFolder("\\");
             var ours = new List<string>();
             foreach (dynamic t in root.GetTasks(1))
-                if (((string)t.Name).StartsWith("PatchKit"))
+                if (((string)t.Name).StartsWith("PatchBolt") || ((string)t.Name).StartsWith("PatchKit"))
                 {
                     if ((int)t.State == 4) return JobResult.Incomplete("SKIPPED cleanup: a job is still running on this PC. Try again later");
                     ours.Add((string)t.Name);
