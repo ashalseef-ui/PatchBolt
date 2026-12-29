@@ -176,8 +176,8 @@ partial class MainForm
                 Say("", $"Pilot passed. Continuing with {rest.Count} PC(s)");
             }
             await Install(rest);
-            await CheckSizes(ct);
             if (mode == RestartAsk) await RestartWhenAsked(rest, ct);
+            await CheckSizes(ct);
             SayResult(names);
         }, who))
             foreach (var n in names) installedCache.Remove(n);   // out of date after a deploy
@@ -219,6 +219,7 @@ partial class MainForm
         ok.Click += (_, _) =>
         {
             if (later.Checked && auto.SelectedIndex == RestartAsk) error.Text = "A later install cannot ask. Choose automatic or no restart";
+            else if (pilot.Checked && auto.SelectedIndex == RestartNone) error.Text = "Pilot first needs a restart option (ask or automatic) so pilot PCs can be verified";
             else if (servers > 0 && !word.Text.Trim().Equals("SERVERS", StringComparison.OrdinalIgnoreCase)) error.Text = "Type SERVERS, or cancel and deselect them";
             else
                 try { Session.CheckLogin(user.Text.Trim(), pass.Text); f.DialogResult = DialogResult.OK; }
