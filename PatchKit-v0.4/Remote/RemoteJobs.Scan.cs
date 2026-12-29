@@ -41,8 +41,9 @@ static partial class RemoteJobs
         {
             var dir = Path.Combine(App.Data, "reports", host);
             Directory.CreateDirectory(dir);
-            var lines = ups.Select(u => Reports.Csv(new[] { "kb", "severity", "title" }.Select(k => (object)u.GetProperty(k).GetString()).ToArray()))
-                .Prepend("KB,Severity,Title");
+            var lines = ups.Select(u => Reports.Csv(u.GetProperty("kb").GetString(), u.GetProperty("severity").GetString(),
+                UpdateCategory.Of(u.GetProperty("title").GetString()), u.GetProperty("title").GetString()))
+                .Prepend("KB,Severity,Category,Title");
             File.WriteAllLines(Path.Combine(dir, $"scan-{DateTime.Now:yyyyMMdd-HHmmss}.csv"), lines);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Logger.Log(host, "Report not written: " + ex.Message, "ERROR"); }
@@ -72,8 +73,11 @@ static partial class RemoteJobs
         Exec("DELETE FROM patches WHERE device=@p0", host);
         if (!verify) Exec("DELETE FROM outcome WHERE device=@p0", host);
         foreach (var u in ups)
-            Exec("INSERT INTO patches(device,kb,title,severity,urls) VALUES(@p0,@p1,@p2,@p3,'')", host, u.GetProperty("kb").GetString(), u.GetProperty("title").GetString(),
-                u.GetProperty("severity").GetString());
+        {
+            var title = u.GetProperty("title").GetString();
+            Exec("INSERT INTO patches(device,kb,title,severity,urls,category) VALUES(@p0,@p1,@p2,@p3,'',@p4)", host, u.GetProperty("kb").GetString(), title,
+                u.GetProperty("severity").GetString(), UpdateCategory.Of(title));
+        }
         // Compare with what was asked for. Until a pending restart is done, the result would not be reliable.
         var titles = ups.Select(u => u.GetProperty("title").GetString()).ToHashSet();
         // Defender definitions share one KB and change daily, so only their title counts
