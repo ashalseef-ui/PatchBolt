@@ -1,4 +1,4 @@
-// Jobs are written to the database while they run. Rows still there at start-up mean PatchKit closed mid-task.
+// Jobs are written to the database while they run. Rows still there at start-up mean PatchBolt closed mid-task.
 partial class MainForm
 {
     async void Recover()
@@ -15,7 +15,7 @@ partial class MainForm
         var names = affected.Select(r => (string)r["device"]).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var what = planned.Count > 0
             ? $"A deploy scheduled for {planned[0]["startat"]} did not run.\nOpen the deploy screen for it again? Nothing installs until you confirm."
-            : "PatchKit closed while tasks were running.\nCheck these PCs now (restart pending, then rescan)?";
+            : "PatchBolt closed while tasks were running.\nCheck these PCs now (restart pending, then rescan)?";
         Logger.Log("", "Interrupted jobs found for " + string.Join(", ", names), "ERROR");
         if (MessageBox.Show(this, $"{what}\n\n{string.Join("\n", names.Take(15))}\n\nNo discards this reminder.", "Recover", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
         {
