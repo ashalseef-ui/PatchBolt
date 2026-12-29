@@ -1,7 +1,7 @@
 $d = $PSScriptRoot
 $done = @(); $warn = @()
-# old values go to patchkit.log, which is kept in repo\<PC name>, so they can be put back by hand
-function Write-KitLog($m) { try { Add-Content "$d\patchkit.log" "$(Get-Date -Format s)`twake`t$m" } catch { } }
+# old values go to patchbolt.log, which is kept in repo\<PC name>, so they can be put back by hand
+function Write-KitLog($m) { try { Add-Content "$d\patchbolt.log" "$(Get-Date -Format s)`twake`t$m" } catch { } }
 try {
   if ((Get-WmiObject Win32_OperatingSystem).ProductType -ne 1 -and -not (Test-Path "$d\allow-server.flag")) { throw 'This PC is a server. Scan it, then confirm SERVERS to change it' }
   Write-KitLog "before: HiberbootEnabled=$((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Power' -ErrorAction SilentlyContinue).HiberbootEnabled)"
