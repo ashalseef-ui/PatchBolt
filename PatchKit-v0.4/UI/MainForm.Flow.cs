@@ -3,14 +3,22 @@ partial class MainForm
 {
     const int RestartAsk = 0, RestartAuto = 1, RestartNone = 2;
     List<string> continueWith = new();
-    readonly Panel restartPanel = new() { Dock = DockStyle.Fill, Visible = false };
-    readonly Label restartTitle = new() { Dock = DockStyle.Top, Height = 48, ForeColor = Theme.Ink, Font = Theme.Bold };
-    readonly CheckedListBox restartList = new() { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false, BorderStyle = BorderStyle.None, BackColor = Theme.Canvas, ForeColor = Theme.Ink };
+    readonly Panel restartPanel = new() { Dock = DockStyle.Fill, Visible = false, BackColor = Theme.Surface, Padding = new Padding(Theme.Px(8)) };
+    readonly Label restartTitle = new() { Dock = DockStyle.Top, Height = 44, ForeColor = Theme.Warn, Font = Theme.Bold, BackColor = Theme.PanelHead, Padding = new Padding(Theme.Px(10), 0, Theme.Px(10), 0), TextAlign = ContentAlignment.MiddleLeft };
+    readonly CheckedListBox restartList = new() { Dock = DockStyle.Fill, CheckOnClick = true, IntegralHeight = false, BorderStyle = BorderStyle.FixedSingle, BackColor = Theme.Well, ForeColor = Theme.Ink, Font = Theme.MonoSmall };
     TaskCompletionSource<List<string>> restartAnswer;
 
     Panel BuildRestartPanel()
     {
-        restartTitle.Height = Theme.Px(48);
+        restartTitle.Height = Theme.Px(44);
+        Theme.DarkScroll(restartList);
+        restartTitle.Paint += (_, e) =>
+        {
+            using var bar = new SolidBrush(Theme.Warn);
+            e.Graphics.FillRectangle(bar, 0, 0, Theme.Px(3), restartTitle.Height);
+            using var line = new Pen(Theme.Line);
+            e.Graphics.DrawLine(line, 0, restartTitle.Height - 1, restartTitle.Width, restartTitle.Height - 1);
+        };
         var now = Theme.Button("Restart now", primary: true);
         var later = Theme.Button("Later");
         now.Size = later.Size = new Size(Theme.Px(130), Theme.Px(32));
