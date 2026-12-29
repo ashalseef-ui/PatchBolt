@@ -93,7 +93,7 @@ partial class MainForm : IJobUi
     // Runs one job per device. Only scan and deploy may change a device's patch status.
     Task<IReadOnlyDictionary<string, JobResult>> Each(List<string> names, string task, int parallel, CancellationToken ct, Func<string, CancellationToken, Task<JobResult>> job,
         bool setsStatus = false, bool abandon = true, string wake = "ask", FailureBrake brake = null) =>
-        JobRunner.Each(this, names, task, brake == null ? Speed.Slots(parallel, speed) : parallel, ct, job,
+        JobRunner.Each(this, names, task, brake == null ? Speed.Slots(parallel, speed) : Math.Min(8, Speed.Slots(parallel, speed)), ct, job,
             () => OfferWake(names, task, ct, wake), setsStatus, abandon, brake);
 
     // Jobs report from worker threads
