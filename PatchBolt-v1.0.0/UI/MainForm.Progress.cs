@@ -71,7 +71,7 @@ partial class MainForm
             else if (col == "level") e.CellStyle.Font = Theme.Caption;
             if (popupMessages.Rows[e.RowIndex].Cells["level"].Value?.ToString() == "ERROR") e.CellStyle.ForeColor = Theme.Bad;
         };
-        popupMessages.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) MessageBox.Show(this, popupMessages.Rows[e.RowIndex].Cells["message"].Value.ToString(), "Message"); };
+        popupMessages.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) Dialogs.Alert(this, "Message", popupMessages.Rows[e.RowIndex].Cells["message"].Value.ToString()); };
 
         stopButton = Theme.Button("Stop", danger: true);
         stopButton.Click += (_, _) => StopTask();
