@@ -74,18 +74,18 @@ static class Grids
             c.SortMode = c.Name == "severity" ? DataGridViewColumnSortMode.Programmatic : DataGridViewColumnSortMode.Automatic;
             c.ReadOnly = c.Name != "select";
             if (c.Name is "urls" or "rank" or "size_unknown" or "adgroups") c.Visible = false;
-            if (g.Name == "devices" && c.Name is not ("name" or "status" or "missing" or "lastscan")) c.Visible = false;   // the rest is on the Device details tab
+            if (g.Name == "devices" && c.Name is not ("name" or "status" or "missing" or "lastscan" or "note")) c.Visible = false;   // the rest is on the Device details tab
             if (c.Name == "size") c.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             c.HeaderText = Header(g.Name, c.Name);   // display text only; code and saved layout use c.Name
             c.MinimumWidth = Theme.Px(30);
             c.Resizable = DataGridViewTriState.True;   // drag a divider; double-click it to fit, as in Excel
-            int width = c.Name switch { "select" => 40, "status" when g.Name == "devices" => 135, "missing" when g.Name == "devices" => 70, "name" when g.Name == "devices" => 130, "severity" => 105, "size" => 90, "devices" when g.Name == "missing" => 72, "title" => 440, "message" => 640, "detail" => 460, "details" => 320, "name" => g.Name == "installed" ? 300 : 140,
+            int width = c.Name switch { "select" => 40, "status" when g.Name == "devices" => 135, "missing" when g.Name == "devices" => 70, "name" when g.Name == "devices" => 130, "note" when g.Name == "devices" => 220, "severity" => 105, "size" => 90, "devices" when g.Name == "missing" => 72, "title" => 440, "message" => 640, "detail" => 460, "details" => 320, "name" => g.Name == "installed" ? 300 : 140,
                 "status" => 140, "lastscan" or "os" or "installed_on" or "item" => 150, "missing" or "devices" or "level" or "time" => 90, _ => 120 };
             c.Width = orders.TryGetValue(g.Name + ".w." + c.Name, out var w) && int.TryParse(w, out var px) ? px : Theme.Px(width);
             // the last useful column takes the spare width, unless the user has sized it
-            if ((g.Name, c.Name) is ("devices", "lastscan") or ("missing", "title") && !orders.ContainsKey(g.Name + ".w." + c.Name))
+            if ((g.Name, c.Name) is ("devices", "note") or ("missing", "title") && !orders.ContainsKey(g.Name + ".w." + c.Name))
             {
-                c.MinimumWidth = Theme.Px(c.Name == "title" ? 260 : 130);
+                c.MinimumWidth = Theme.Px(c.Name == "title" ? 260 : 140);
                 c.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
             }
             if (c.Name == "severity" && g.DataSource is DataTable t)
@@ -107,6 +107,7 @@ static class Grids
         "build" => "OS build",
         "KB" or "kb" => "KB",
         "lastscan" => "Last good scan",
+        "note" => "Last outcome",
         _ => char.ToUpper(column[0]) + column[1..].Replace('_', ' ')
     };
 
