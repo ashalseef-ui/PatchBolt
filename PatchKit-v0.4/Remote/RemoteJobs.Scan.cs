@@ -2,14 +2,14 @@ static partial class RemoteJobs
 {
     static readonly string Script = LoadScript("scan");
 
-    public static async Task Scan(string host, CancellationToken ct)
+    public static async Task Scan(string host, CancellationToken ct, bool verify = false)
     {
         using var json = JsonDocument.Parse(await Remote(host, "scan", Script, _ => { }, 45, true, ct));
         var o = json.RootElement;
         WakeOnLan.SaveNetwork(host, o);   // kept even if the update search failed
         if (!o.GetProperty("ok").GetBoolean()) throw new Exception(o.GetProperty("error").GetString());
         var ups = o.GetProperty("updates").EnumerateArray().ToList();
-        SaveScan(host, o.GetProperty("os").GetString(), ups, o.GetProperty("pending").GetBoolean());
+        SaveScan(host, o.GetProperty("os").GetString(), ups, o.GetProperty("pending").GetBoolean(), verify);
         SaveReport(host, ups);
         Logger.Log(host, $"Scan stored: {ups.Count} missing update(s)");
     }
@@ -33,12 +33,12 @@ static partial class RemoteJobs
             host, DateTime.Now.AddHours(-hours).ToString("yyyy-MM-dd HH:mm")).Rows.Count > 0;
 
     // What failed is remembered in the outcome table, so the scan cannot hide it
-    public static Task RescanAfterRestart(string host, CancellationToken ct) => Scan(host, ct);
+    public static Task RescanAfterRestart(string host, CancellationToken ct) => Scan(host, ct, verify: true);
 
     // One transaction: a scan is stored completely or not at all
-    static void SaveScan(string host, string os, List<JsonElement> ups, bool pending)
+    static void SaveScan(string host, string os, List<JsonElement> ups, bool pending, bool verify)
     {
-        var requested = OutcomeStore.Outcomes(host).Rows.Cast<DataRow>().ToList();
+        var requested = verify ? OutcomeStore.Outcomes(host).Rows.Cast<DataRow>().ToList() : new List<DataRow>();
         using var c = Database.Open();
         using var tx = c.BeginTransaction();
         void Exec(string sql, params object[] args)
@@ -50,6 +50,7 @@ static partial class RemoteJobs
             cmd.ExecuteNonQuery();
         }
         Exec("DELETE FROM patches WHERE device=@p0", host);
+        if (!verify) Exec("DELETE FROM outcome WHERE device=@p0", host);
         foreach (var u in ups)
             Exec("INSERT INTO patches(device,kb,title,severity,urls) VALUES(@p0,@p1,@p2,@p3,'')", host, u.GetProperty("kb").GetString(), u.GetProperty("title").GetString(),
                 u.GetProperty("severity").GetString());
