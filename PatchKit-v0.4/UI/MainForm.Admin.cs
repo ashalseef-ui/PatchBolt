@@ -28,7 +28,7 @@ partial class MainForm
         try
         {
             if (!Path.IsPathFullyQualified(path.Text.Trim())) throw new ArgumentException("Enter a full path, such as D:\\Repo or \\\\server\\share");
-            Repository.SetRepo(path.Text.Trim()); Say("", "Repository: " + Repository.Repo); RefreshSelection();
+            Repository.SetRepo(path.Text.Trim()); SyncRepoLink(); Say("", "Repository: " + Repository.Repo); RefreshSelection();
         }
         catch (Exception ex) { Say("", ex.Message, true); }
     }
