@@ -27,7 +27,9 @@ partial class MainForm
         Theme.Style(header, Theme.PanelHead);
         header.Padding = Pad(10, 4);
 
-        var badge = new ToolStripLabel("\u25A0") { Font = Theme.Bold, ForeColor = Theme.Accent, Margin = new Padding(0, 0, Theme.Px(6), 0) };
+        ToolStripItem badge = Theme.Logo != null
+            ? new ToolStripLabel { Image = Theme.Logo, ImageScaling = ToolStripItemImageScaling.SizeToFit, AutoSize = false, Size = new Size(Theme.Px(26), Theme.Px(26)), Margin = new Padding(0, 0, Theme.Px(6), 0) }
+            : new ToolStripLabel("\u25A0") { Font = Theme.Bold, ForeColor = Theme.Accent, Margin = new Padding(0, 0, Theme.Px(6), 0) };
         var name = new ToolStripLabel(App.Name.ToUpperInvariant()) { Font = Theme.Title, ForeColor = Theme.Ink, Margin = new Padding(0, 0, Theme.Px(10), 0) };
         var div = new ToolStripSeparator { Margin = new Padding(Theme.Px(2), Theme.Px(6), Theme.Px(10), Theme.Px(6)) };
         var role = new ToolStripLabel("ZERO-AGENT PATCH CONSOLE") { Font = Theme.Caption, ForeColor = Theme.Muted, Margin = new Padding(0, Theme.Px(2), Theme.Px(16), 0) };
