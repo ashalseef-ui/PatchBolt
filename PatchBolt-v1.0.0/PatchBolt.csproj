@@ -7,11 +7,16 @@
     <AssemblyName>PatchBolt-v$(ShortVersion)</AssemblyName>
     <Product>PatchBolt-v$(ShortVersion)</Product>
     <AssemblyTitle>PatchBolt-v$(ShortVersion)</AssemblyTitle>
+    <ApplicationIcon>Assets\patchbolt.ico</ApplicationIcon>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup><InternalsVisibleTo Include="PatchBolt.Tests" /></ItemGroup>
   <ItemGroup><PackageReference Include="System.DirectoryServices" Version="8.0.0" /><PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.10" /><PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" /></ItemGroup>
-  <ItemGroup><EmbeddedResource Include="Scripts\*.ps1" LogicalName="%(Filename).ps1" /></ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Scripts\*.ps1" LogicalName="%(Filename).ps1" />
+    <EmbeddedResource Include="Assets\patchbolt-logo.png" LogicalName="patchbolt-logo.png" />
+    <EmbeddedResource Include="Assets\patchbolt.ico" LogicalName="patchbolt.ico" />
+  </ItemGroup>
 </Project>
