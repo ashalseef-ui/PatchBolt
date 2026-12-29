@@ -15,7 +15,7 @@ static class PcJobs
                 try
                 {
                     ui.Track(n, "Verify after restart", "Running", "Rescanning to verify the updates");
-                    await RemoteJobs.Scan(n, t);
+                    await RemoteJobs.Scan(n, t, verify: true);
                     return OutcomeStore.WithLeftOut(result, n);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
