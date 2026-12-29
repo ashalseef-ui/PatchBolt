@@ -38,6 +38,7 @@ static partial class App
             try { Database.Sql($"ALTER TABLE devices ADD COLUMN {column} TEXT"); } catch (SqliteException) { }  // already there
         Database.Sql("CREATE TABLE IF NOT EXISTS patches(device TEXT COLLATE NOCASE, kb TEXT, title TEXT, severity TEXT, urls TEXT)");
         try { Database.Sql("ALTER TABLE patches ADD COLUMN size INTEGER"); } catch (SqliteException) { }  // already there
+        try { Database.Sql("ALTER TABLE patches ADD COLUMN category TEXT"); } catch (SqliteException) { }  // already there
         try
         {
             Database.Sql("ALTER TABLE patches ADD COLUMN verified INTEGER");
