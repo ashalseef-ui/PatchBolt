@@ -88,6 +88,13 @@ try {
         else { $exe, $a = Get-InstallerCommand $p $f }
         Write-KitLog "running $exe $a"
         $code = Invoke-Installer $exe $a $label
+        # Auto-retry transient 1618 ("another installation is already running") up to 2 times
+        for ($try = 1; $try -le 2 -and $code -eq 1618 -and -not (Test-Path "$d\stop.flag"); $try++) {
+          Write-KitLog "exit code 1618 (installer busy); retry $try of 2 in 60 s"
+          Set-Content "$d\progress.txt" "$label | installer busy (1618), retry $try of 2 in 60 s" -ErrorAction SilentlyContinue
+          Start-Sleep 60
+          $code = Invoke-Installer $exe $a $label
+        }
         if ($code -eq 3010 -or $code -eq 1641) { $reboot = $true; $restartNeeded = $true }
         elseif ($code -ne 0 -and $code -ne 2359302) {
           $why = @{ '-2145124329' = 'this update does not apply to this PC'; '-2146498530' = 'this update does not apply to this PC'; '1618' = 'another installation is already running, try again later'; '112' = 'not enough disk space on the PC'; '1603' = 'the installer hit a fatal error' }["$code"]
