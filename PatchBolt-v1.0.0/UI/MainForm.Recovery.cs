@@ -7,7 +7,7 @@ partial class MainForm
         if (rows.Count == 0)
         {
             var left = RemoteJobs.CleanupPending();
-            if (left.Count > 0 && MessageBox.Show(this, $"Cleanup is still left on {left.Count} PC(s):\n\n{string.Join("\n", left.Take(15))}\n\nTry again now?", "Cleanup", MessageBoxButtons.YesNo) == DialogResult.Yes) CleanNow();
+            if (left.Count > 0 && Dialogs.Ask(this, "Cleanup", $"Cleanup is still left on {left.Count} PC(s):\n\n{string.Join("\n", left.Take(15))}\n\nTry again now?", "Clean up", "Later")) CleanNow();
             return;
         }
         var planned = rows.Where(r => (string)r["task"] == "Scheduled deploy").ToList();
@@ -17,7 +17,7 @@ partial class MainForm
             ? $"A deploy scheduled for {planned[0]["startat"]} did not run.\nOpen the deploy screen for it again? Nothing installs until you confirm."
             : "PatchBolt closed while tasks were running.\nCheck these PCs now (restart pending, then rescan)?";
         Logger.Log("", "Interrupted jobs found for " + string.Join(", ", names), "ERROR");
-        if (MessageBox.Show(this, $"{what}\n\n{string.Join("\n", names.Take(15))}\n\nNo discards this reminder.", "Recover", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+        if (!Dialogs.Ask(this, "Recover", $"{what}\n\n{string.Join("\n", names.Take(15))}\n\nNo discards this reminder.", "Yes", "No", danger: true))
         {
             Database.Sql("DELETE FROM jobs");
             return;
