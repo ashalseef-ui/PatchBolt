@@ -1,10 +1,22 @@
 static partial class RemoteJobs
 {
     static readonly string Script = LoadScript("scan");
+    public static bool OfflineScan;
 
     public static async Task Scan(string host, CancellationToken ct, bool verify = false)
     {
-        using var json = JsonDocument.Parse(await Remote(host, "scan", Script, _ => Task.CompletedTask, 45, true, ct));
+        if (OfflineScan && !File.Exists(Repository.WsusScanFile))
+            throw new FileNotFoundException("Offline scan is enabled, but wsusscn2.cab is missing from the repository. Download it via More tools > Offline scan (wsusscn2.cab).");
+        using var json = JsonDocument.Parse(await Remote(host, "scan", Script, async dir =>
+        {
+            if (!OfflineScan) return;
+            var cab = Repository.WsusScanFile;
+            var target = Path.Combine(Path.GetDirectoryName(dir), "wsusscn2.cab");
+            if (!File.Exists(target) || new FileInfo(target).Length != new FileInfo(cab).Length
+                || File.GetLastWriteTimeUtc(target) != File.GetLastWriteTimeUtc(cab))
+                await Copy(cab, target, host, ct);
+            File.WriteAllText(Path.Combine(dir, "offline.flag"), "1");
+        }, 45, true, ct));
         var o = json.RootElement;
         WakeOnLan.SaveNetwork(host, o);   // kept even if the update search failed
         if (!o.GetProperty("ok").GetBoolean()) throw new Exception(o.GetProperty("error").GetString());
