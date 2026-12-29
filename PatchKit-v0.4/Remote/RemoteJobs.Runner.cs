@@ -200,19 +200,53 @@ static partial class RemoteJobs
         catch (IOException) { }   // being written right now
     }
 
+    static readonly SemaphoreSlim CopyGate = new(1, 1);
+    static long copyBudgetEndTicks;
+    static int bandwidthLimitMBps;
+
+    public static int BandwidthLimitMBps
+    {
+        get => Volatile.Read(ref bandwidthLimitMBps);
+        set => Volatile.Write(ref bandwidthLimitMBps, Math.Max(0, value));
+    }
+
+    // Shared token-bucket pacing across all concurrent SMB copies
+    static async Task ThrottleCopyAsync(int bytes, CancellationToken ct)
+    {
+        int limit = Volatile.Read(ref bandwidthLimitMBps);
+        if (limit <= 0 || bytes <= 0) return;
+        long freq = System.Diagnostics.Stopwatch.Frequency;
+        long ticksNeeded = (long)bytes * freq / (limit * 1024L * 1024L);
+        long delayTicks;
+        await CopyGate.WaitAsync(ct);
+        try
+        {
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            long start = Math.Max(now, copyBudgetEndTicks);
+            copyBudgetEndTicks = start + ticksNeeded;
+            delayTicks = start - now;
+        }
+        finally { CopyGate.Release(); }
+        if (delayTicks > 0) await Task.Delay(TimeSpan.FromSeconds((double)delayTicks / freq), ct);
+    }
+
     // Chunked copy, so Stop works in the middle of a large file and progress is visible
     static async Task Copy(string from, string to, string host, CancellationToken ct)
     {
-        await using var src = File.OpenRead(from);
-        await using var dst = File.Create(to);
-        var buf = new byte[1 << 20]; long got = 0; int n, last = -1;
-        while ((n = await src.ReadAsync(buf, ct)) > 0)
         {
-            await dst.WriteAsync(buf.AsMemory(0, n), ct);
-            got += n;
-            int pct = (int)(got * 100 / src.Length);
-            if (pct != last) { last = pct; App.Status(host, $"Copying {Path.GetFileName(from)} to the PC: {pct}%"); }
+            await using var src = File.OpenRead(from);
+            await using var dst = File.Create(to);
+            var buf = new byte[1 << 20]; long got = 0; int n, last = -1;
+            while ((n = await src.ReadAsync(buf, ct)) > 0)
+            {
+                await ThrottleCopyAsync(n, ct);
+                await dst.WriteAsync(buf.AsMemory(0, n), ct);
+                got += n;
+                int pct = (int)(got * 100 / src.Length);
+                if (pct != last) { last = pct; App.Status(host, $"Copying {Path.GetFileName(from)} to the PC: {pct}%"); }
+            }
         }
+        File.SetLastWriteTimeUtc(to, File.GetLastWriteTimeUtc(from));
     }
 
     static JsonElement Check(string text)
