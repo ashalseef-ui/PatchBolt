@@ -48,6 +48,11 @@ static partial class RemoteJobs
             OutcomeStore.SetUnfinished(host, "the PC was on battery");
             return JobResult.Incomplete("SKIPPED (pre-check): the PC is on battery. Plug it in, then deploy again") with { PreCheckSkipped = true };
         }
+        if (check.TryGetProperty("disabledServices", out var ds) && ds.GetArrayLength() > 0)
+        {
+            var badSvc = string.Join(", ", ds.EnumerateArray().Select(x => x.GetString()));
+            throw new Exception($"Pre-check FAILED: required Windows Update service(s) are Disabled: {badSvc}");
+        }
         if (free < need) throw new Exception($"Pre-check FAILED: only {Format.Size(free)} free on the system drive, about {Format.Size(need)} needed");
         string text;
         try { text = await Remote(host, "deploy", DeployScript, async dir =>
