@@ -41,7 +41,7 @@ partial class MainForm : IJobUi
         await Run(name, job);
     }
 
-    void Tell(string message) { Say("", message); MessageBox.Show(this, message, App.Name, MessageBoxButtons.OK, MessageBoxIcon.Information); }
+    void Tell(string message) { Say("", message); Dialogs.Alert(this, App.Name, message); }
 
     async void CleanNow()
     {
