@@ -1,23 +1,30 @@
 using System.Drawing.Drawing2D;
 
+// Industrial Design System: machined dark graphite chassis, crisp 1px steel hairlines,
+// Signal Amber primary hardware switches, ISA-101 semantic LED states, and tabular Consolas readouts.
 // Look and feel only: colours, fonts, renderers and small drawing helpers. No app logic here.
 static class Theme
 {
-    // Aurora glass: night indigo under teal, violet and rose light, with frosted panels. Status colours stay distinct.
     public static readonly Color
-        Canvas = Hex(0x0B1026), Surface = Hex(0x161B38), Raised = Hex(0x222950), Line = Hex(0x343D6B),
-        Ink = Hex(0xF8FAFF), Text = Hex(0xE4E8FA), Muted = Hex(0xB0B8DC), Faint = Hex(0x737BA6),
-        Accent = Hex(0x5EEAD4), AccentDark = Hex(0x99F6E4), OnAccent = Hex(0x0B1026), AccentSoft = Hex(0x2D3769),
-        Good = Hex(0x4ADE80), GoodSoft = Hex(0x14403A),
-        Bad = Hex(0xFB7185), BadSoft = Hex(0x4A2040),
-        Warn = Hex(0xFBBF24), WarnSoft = Hex(0x453728),
-        High = Hex(0xFB923C), HighSoft = Hex(0x472C30),
-        NeutralSoft = Hex(0x2C3459);
-    public static readonly Color Edge = Color.FromArgb(52, 255, 255, 255), Hover = Color.FromArgb(34, 255, 255, 255);
+        Canvas = Hex(0x0E1013), Surface = Hex(0x15181D), Raised = Hex(0x1E2229), Well = Hex(0x0A0C0F),
+        PanelHead = Hex(0x1A1E24), Line = Hex(0x2B313B),
+        Ink = Hex(0xF3F5F7), Text = Hex(0xD8DDE4), Muted = Hex(0x8D97A5), Faint = Hex(0x555E6B),
+        Accent = Hex(0xF59E0B), AccentDark = Hex(0xFBBF24), OnAccent = Hex(0x0E1013), AccentSoft = Hex(0x2C2314),
+        Info = Hex(0x38BDF8), InfoSoft = Hex(0x102533),
+        Good = Hex(0x22C55E), GoodSoft = Hex(0x0E2A1B),
+        Bad = Hex(0xEF4444), BadSoft = Hex(0x301215),
+        Warn = Hex(0xF59E0B), WarnSoft = Hex(0x2D220D),
+        High = Hex(0xF97316), HighSoft = Hex(0x301A0D),
+        NeutralSoft = Hex(0x20252E);
+    public static readonly Color Edge = Hex(0x39414E), Hover = Hex(0x262C36);
     static Color Hex(int v) => Color.FromArgb(255, Color.FromArgb(v));
 
-    public static readonly Font Body = new("Segoe UI", 9.5f), Bold = new("Segoe UI Semibold", 9.5f),
-        Small = new("Segoe UI", 8.5f), Title = new("Segoe UI Semibold", 14f), Number = new("Segoe UI Semibold", 20f);
+    public static readonly Font Body = new("Segoe UI", 9.25f), Bold = new("Segoe UI Semibold", 9.25f),
+        Small = new("Segoe UI", 8.25f), Title = new("Segoe UI Semibold", 13.5f), Number = new("Consolas", 19f, FontStyle.Bold),
+        Mono = new("Consolas", 9f), MonoBold = new("Consolas", 9f, FontStyle.Bold), MonoSmall = new("Consolas", 8.25f),
+        Caption = new("Segoe UI Semibold", 7.5f);
+
+    public static readonly int Radius = 2, CardRadius = 3;
 
     // ---- dark window chrome ----
 
@@ -29,7 +36,19 @@ static class Theme
         if (c.IsHandleCreated) a(c.Handle);
         c.HandleCreated += (_, _) => a(c.Handle);
     }
-    public static void DarkTitle(Form f) => WithHandle(f, h => { int on = 1; _ = DwmSetWindowAttribute(h, 20, ref on, sizeof(int)); });
+
+    static int ColorRef(Color c) => c.R | (c.G << 8) | (c.B << 16);
+
+    public static void DarkTitle(Form f) => WithHandle(f, h =>
+    {
+        int on = 1;
+        _ = DwmSetWindowAttribute(h, 20, ref on, sizeof(int));
+        int border = ColorRef(Line), caption = ColorRef(Surface), text = ColorRef(Ink);
+        _ = DwmSetWindowAttribute(h, 34, ref border, sizeof(int));   // Win11 border
+        _ = DwmSetWindowAttribute(h, 35, ref caption, sizeof(int));  // Win11 caption
+        _ = DwmSetWindowAttribute(h, 36, ref text, sizeof(int));     // Win11 title text
+    });
+
     public static void DarkScroll(Control c) => WithHandle(c, h => _ = SetWindowTheme(h, "DarkMode_Explorer", null));
 
     static readonly float scale = ReadScale();
@@ -39,21 +58,34 @@ static class Theme
     public static GraphicsPath Round(Rectangle r, int radius)
     {
         var p = new GraphicsPath();
-        int d = Math.Max(2, Math.Min(radius * 2, Math.Min(r.Width, r.Height)));
-        p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-        p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        int w = Math.Max(1, r.Width), h = Math.Max(1, r.Height);
+        if (radius <= 0) { p.AddRectangle(new Rectangle(r.X, r.Y, w, h)); return p; }
+        int d = Math.Max(2, Math.Min(radius * 2, Math.Min(w, h)));
+        p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.X + w - d, r.Y, d, d, 270, 90);
+        p.AddArc(r.X + w - d, r.Y + h - d, d, d, 0, 90); p.AddArc(r.X, r.Y + h - d, d, d, 90, 90);
         p.CloseFigure();
         return p;
     }
 
     public static void Fill(Graphics g, Rectangle r, int radius, Color back, Color? border = null)
     {
+        if (r.Width < 1 || r.Height < 1) return;
         var mode = g.SmoothingMode;
-        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.SmoothingMode = radius > 0 ? SmoothingMode.AntiAlias : SmoothingMode.None;
         using var path = Round(r, radius);
         using (var b = new SolidBrush(back)) g.FillPath(b, path);
         if (border is { } c) { using var pen = new Pen(c); g.DrawPath(pen, path); }
         g.SmoothingMode = mode;
+    }
+
+    public static void Corners(Graphics g, Rectangle r, Color c, int len, int thick = 1)
+    {
+        if (r.Width < len * 2 || r.Height < len * 2) return;
+        using var pen = new Pen(c, thick);
+        g.DrawLines(pen, new[] { new Point(r.Left, r.Top + len), new Point(r.Left, r.Top), new Point(r.Left + len, r.Top) });
+        g.DrawLines(pen, new[] { new Point(r.Right - len, r.Top), new Point(r.Right, r.Top), new Point(r.Right, r.Top + len) });
+        g.DrawLines(pen, new[] { new Point(r.Left, r.Bottom - len), new Point(r.Left, r.Bottom), new Point(r.Left + len, r.Bottom) });
+        g.DrawLines(pen, new[] { new Point(r.Right - len, r.Bottom), new Point(r.Right, r.Bottom), new Point(r.Right, r.Bottom - len) });
     }
 
     // ---- grids ----
@@ -63,31 +95,55 @@ static class Theme
         g.BorderStyle = BorderStyle.None;
         foreach (Control child in g.Controls) DarkScroll(child);
         g.BackgroundColor = Surface;
-        g.GridColor = Line;
+        g.GridColor = Hex(0x222730);
         g.CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal;
-        g.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
+        g.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
         g.EnableHeadersVisualStyles = false;
         g.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing;
-        g.ColumnHeadersHeight = Px(30);
-        g.RowTemplate.Height = Px(30);
+        g.ColumnHeadersHeight = Px(28);
+        g.RowTemplate.Height = Px(28);
         g.AllowUserToResizeRows = false;
         var h = g.ColumnHeadersDefaultCellStyle;
-        h.BackColor = h.SelectionBackColor = Surface; h.ForeColor = h.SelectionForeColor = Muted; h.Font = Bold;
-        h.Padding = new Padding(Px(4), 0, 0, 0); h.WrapMode = DataGridViewTriState.False;
+        h.BackColor = h.SelectionBackColor = PanelHead; h.ForeColor = h.SelectionForeColor = Muted; h.Font = Caption;
+        h.Padding = new Padding(Px(6), 0, Px(4), 0); h.WrapMode = DataGridViewTriState.False;
         var c = g.DefaultCellStyle;
         c.BackColor = Surface; c.ForeColor = Text; c.SelectionBackColor = AccentSoft; c.SelectionForeColor = Ink;
-        c.Padding = new Padding(Px(4), 0, Px(4), 0); c.WrapMode = DataGridViewTriState.False;
+        c.Padding = new Padding(Px(6), 0, Px(4), 0); c.WrapMode = DataGridViewTriState.False;
+        g.AlternatingRowsDefaultCellStyle.BackColor = Hex(0x181C22);
+        g.AlternatingRowsDefaultCellStyle.SelectionBackColor = AccentSoft;
+        g.AlternatingRowsDefaultCellStyle.SelectionForeColor = Ink;
+        g.RowHeadersDefaultCellStyle.BackColor = PanelHead;
+        // crisp steel bottom rule under the column header band
+        g.CellPainting += (_, e) =>
+        {
+            if (e.RowIndex != -1 || e.ColumnIndex < 0) return;
+            e.Paint(e.CellBounds, DataGridViewPaintParts.All);
+            using var rule = new Pen(Line);
+            e.Graphics.DrawLine(rule, e.CellBounds.Left, e.CellBounds.Bottom - 1, e.CellBounds.Right, e.CellBounds.Bottom - 1);
+            e.Handled = true;
+        };
     }
 
-    // Colours of a status badge, or null for a cell drawn as normal text
-    static (Color Fore, Color Back)? Badge(string column, string v) => column switch
+    // Colours of a machined status tag, or null for a cell drawn as normal text
+    static (Color Fore, Color Back, Color Border)? Badge(string column, string v) => column switch
     {
-        "status" => v is "Compliant" or "Done" ? (Good, GoodSoft) : v is "Failed" or "Failed, reboot pending" ? (Bad, BadSoft)
-            : v is "Missing patches" or "Incomplete" or "Reboot pending" or "Running" or "Deployed, rescan" ? (Warn, WarnSoft) : (Muted, NeutralSoft),
-        "severity" => v == "Critical" ? (Bad, BadSoft) : v == "Important" ? (High, HighSoft) : v == "Moderate" ? (Warn, WarnSoft) : (Muted, NeutralSoft),
-        "results" => v == "Current" ? null : (High, HighSoft),
-        "protection" => v.StartsWith(KbProtection.Blocked) ? (Bad, BadSoft) : (Warn, WarnSoft),
-        "level" => v == "ERROR" ? (Bad, BadSoft) : null,
+        "status" => v is "Compliant" or "Done" ? (Good, GoodSoft, Hex(0x1A5233))
+            : v is "Failed" or "Failed, reboot pending" ? (Bad, BadSoft, Hex(0x632227))
+            : v is "Running" or "Waking" ? (Info, InfoSoft, Hex(0x1B4D6B))
+            : v is "Missing patches" or "Incomplete" or "Reboot pending" or "Deployed, rescan" or "Restart needed" or "Waiting to verify" ? (Warn, WarnSoft, Hex(0x5C4315))
+            : (Muted, NeutralSoft, Line),
+        "severity" => v == "Critical" ? (Bad, BadSoft, Hex(0x632227))
+            : v == "Important" ? (High, HighSoft, Hex(0x613214))
+            : v == "Moderate" ? (Warn, WarnSoft, Hex(0x5C4315))
+            : (Muted, NeutralSoft, Line),
+        "results" => v == "Current" ? null : (High, HighSoft, Hex(0x613214)),
+        "repo" => v == "Ready" ? (Good, GoodSoft, Hex(0x1A5233))
+            : v == "Not downloaded" ? (Warn, WarnSoft, Hex(0x5C4315))
+            : (Muted, NeutralSoft, Line),
+        "cleanup" => v == "Pending" ? (Warn, WarnSoft, Hex(0x5C4315)) : null,
+        "size_source" => v == "Catalog" ? (Info, InfoSoft, Hex(0x1B4D6B)) : (Muted, NeutralSoft, Line),
+        "protection" => v.StartsWith(KbProtection.Blocked) ? (Bad, BadSoft, Hex(0x632227)) : (Warn, WarnSoft, Hex(0x5C4315)),
+        "level" => v == "ERROR" ? (Bad, BadSoft, Hex(0x632227)) : null,
         _ => null
     };
 
@@ -98,14 +154,22 @@ static class Theme
         var v = e.FormattedValue as string;
         if (string.IsNullOrEmpty(v) || Badge(g.Columns[e.ColumnIndex].Name, v) is not { } colors) return;
         e.Paint(e.CellBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.SelectionBackground | DataGridViewPaintParts.Border);
-        var size = TextRenderer.MeasureText(v, Small);
-        var box = new Rectangle(e.CellBounds.X + Px(8), e.CellBounds.Y + (e.CellBounds.Height - Px(20)) / 2,
-            Math.Max(0, Math.Min(size.Width + Px(12), e.CellBounds.Width - Px(12))), Px(20));
-        if (box.Width > Px(8))
+        var label = v.ToUpperInvariant();
+        var size = TextRenderer.MeasureText(label, Caption);
+        int h = Math.Min(Px(19), Math.Max(Px(14), e.CellBounds.Height - Px(6)));
+        int dotPad = Px(13);
+        var box = new Rectangle(e.CellBounds.X + Px(6), e.CellBounds.Y + (e.CellBounds.Height - h) / 2,
+            Math.Max(0, Math.Min(size.Width + dotPad + Px(8), e.CellBounds.Width - Px(12))), h);
+        if (box.Width > Px(16))
         {
-            Fill(e.Graphics, box, Px(10), colors.Back);
-            TextRenderer.DrawText(e.Graphics, v, Small, box, colors.Fore,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            Fill(e.Graphics, box, Px(Radius), colors.Back, colors.Border);
+            // tiny hardware LED square inside the left side of the tag
+            int led = Px(5);
+            using (var lb = new SolidBrush(colors.Fore))
+                e.Graphics.FillRectangle(lb, box.X + Px(5), box.Y + (box.Height - led) / 2, led, led);
+            var tr = new Rectangle(box.X + Px(12), box.Y, Math.Max(0, box.Width - Px(15)), box.Height);
+            TextRenderer.DrawText(e.Graphics, label, Caption, tr, colors.Fore,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
         e.Handled = true;
     };
@@ -113,15 +177,16 @@ static class Theme
     static void CheckCell(DataGridViewCellPaintingEventArgs e)
     {
         e.Paint(e.CellBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.SelectionBackground | DataGridViewPaintParts.Border);
-        var r = new Rectangle(e.CellBounds.X + (e.CellBounds.Width - Px(16)) / 2, e.CellBounds.Y + (e.CellBounds.Height - Px(16)) / 2, Px(16), Px(16));
+        int sz = Px(15);
+        var r = new Rectangle(e.CellBounds.X + (e.CellBounds.Width - sz) / 2, e.CellBounds.Y + (e.CellBounds.Height - sz) / 2, sz, sz);
         bool on = e.FormattedValue is true;
-        Fill(e.Graphics, r, Px(4), on ? Accent : Canvas, on ? Accent : Muted);
+        Fill(e.Graphics, r, Px(Radius), on ? Accent : Well, on ? Accent : Edge);
         if (on)
         {
             var mode = e.Graphics.SmoothingMode;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using var pen = new Pen(OnAccent, Px(2));
-            e.Graphics.DrawLines(pen, new[] { new Point(r.X + Px(3), r.Y + Px(8)), new Point(r.X + Px(7), r.Y + Px(11)), new Point(r.X + Px(13), r.Y + Px(5)) });
+            using var pen = new Pen(OnAccent, Math.Max(1.6f, Px(2)));
+            e.Graphics.DrawLines(pen, new[] { new Point(r.X + Px(3), r.Y + Px(7)), new Point(r.X + Px(6), r.Y + Px(11)), new Point(r.X + Px(12), r.Y + Px(4)) });
             e.Graphics.SmoothingMode = mode;
         }
         e.Handled = true;
@@ -133,8 +198,13 @@ static class Theme
         g.Paint += (_, e) =>
         {
             if (g.Rows.Count > 0) return;
-            var r = g.ClientRectangle; r.Inflate(-Px(24), -Px(12));
-            TextRenderer.DrawText(e.Graphics, text(), Body, r, Muted,
+            var r = g.ClientRectangle;
+            r.Inflate(-Px(24), -Px(16));
+            if (r.Width < Px(120) || r.Height < Px(48)) return;
+            var frame = new Rectangle(r.X + (r.Width - Math.Min(r.Width, Px(380))) / 2, r.Y + (r.Height - Math.Min(r.Height, Px(84))) / 2,
+                Math.Min(r.Width, Px(380)), Math.Min(r.Height, Px(84)));
+            Corners(e.Graphics, frame, Edge, Px(10));
+            TextRenderer.DrawText(e.Graphics, text(), MonoSmall, Rectangle.Inflate(frame, -Px(14), -Px(8)), Muted,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak);
         };
         g.Resize += (_, _) => g.Invalidate();
@@ -152,8 +222,8 @@ static class Theme
 
     public static void Roomy(ToolStripItem i)
     {
-        i.Padding = new Padding(Px(7), Px(3), Px(7), Px(3));
-        i.Margin = new Padding(Px(1));
+        i.Padding = new Padding(Px(8), Px(3), Px(8), Px(3));
+        i.Margin = new Padding(Px(2), Px(1), Px(2), Px(1));
     }
 
     // Tab reaches the toolbar once, arrow keys move inside it, Enter presses the highlighted button
@@ -167,37 +237,49 @@ static class Theme
         };
     }
 
-    // ---- dialogs ----
+    // ---- buttons & dialogs ----
 
     public static Button Button(string text, bool primary = false, bool danger = false)
     {
-        var b = new Button { Text = text, FlatStyle = FlatStyle.Flat, Font = primary ? Bold : Body, Height = 32, Width = 96, UseVisualStyleBackColor = false, Cursor = Cursors.Hand };
+        var b = new Button
+        {
+            Text = text, FlatStyle = FlatStyle.Flat, Font = primary ? Bold : Body,
+            Height = 32, Width = 96, UseVisualStyleBackColor = false, Cursor = Cursors.Hand
+        };
         void Paint()
         {
             bool fill = primary || danger;
             b.BackColor = !b.Enabled ? NeutralSoft : fill ? (danger ? Bad : Accent) : Raised;
             b.ForeColor = !b.Enabled ? Faint : fill ? OnAccent : Text;
-            b.FlatAppearance.BorderColor = !b.Enabled ? Line : fill ? b.BackColor : Line;
+            b.FlatAppearance.BorderSize = 1;
+            b.FlatAppearance.BorderColor = !b.Enabled ? Line : fill ? (danger ? Bad : Accent) : Edge;
+            b.FlatAppearance.MouseOverBackColor = !b.Enabled ? NeutralSoft : fill ? (danger ? Hex(0xF87171) : AccentDark) : Hover;
+            b.FlatAppearance.MouseDownBackColor = !b.Enabled ? NeutralSoft : fill ? (danger ? Hex(0xDC2626) : Hex(0xD97706)) : Line;
         }
         b.EnabledChanged += (_, _) => Paint();
         Paint();
-        // visible keyboard focus
-        b.GotFocus += (_, _) => { b.FlatAppearance.BorderSize = 2; b.FlatAppearance.BorderColor = Ink; };
-        b.LostFocus += (_, _) => { b.FlatAppearance.BorderSize = 1; Paint(); };
+        b.GotFocus += (_, _) => { b.FlatAppearance.BorderSize = 2; b.FlatAppearance.BorderColor = primary || danger ? Ink : Accent; };
+        b.LostFocus += (_, _) => Paint();
         return b;
     }
 
-    // A dialog with a heading, room for fields, and a footer. Controls are placed in 96 DPI units.
+    // Industrial modal dialog with top signal stripe, sharp hairline divider, and recessed footer deck.
+    // Controls are placed in 96 DPI units starting around Top = 50..66.
     public static (Form Form, FlowLayoutPanel Footer) Dialog(string title, string heading, int width, int height)
     {
         var f = new Form { Text = title, FormBorderStyle = FormBorderStyle.FixedDialog, MaximizeBox = false, MinimizeBox = false, StartPosition = FormStartPosition.CenterParent };
         f.SuspendLayout();
         f.AutoScaleDimensions = new SizeF(96, 96); f.AutoScaleMode = AutoScaleMode.Dpi;
         f.Font = Body; f.BackColor = Surface; f.ForeColor = Text; DarkTitle(f); f.ClientSize = new Size(width, height);
-        f.BackgroundImage = Aurora.Render(new Size(width, height)); f.BackgroundImageLayout = ImageLayout.Stretch;
-        var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 58, FlowDirection = FlowDirection.RightToLeft, BackColor = Color.FromArgb(150, Canvas), Padding = new Padding(16, 10, 16, 10), WrapContents = false };
+        var stripe = new Panel { Dock = DockStyle.Top, Height = 3, BackColor = Accent };
+        var head = new Panel { Dock = DockStyle.Top, Height = 41, BackColor = PanelHead };
+        head.Paint += (_, e) => { using var pen = new Pen(Line); e.Graphics.DrawLine(pen, 0, head.Height - 1, head.Width, head.Height - 1); };
+        head.Controls.Add(new Label { Left = 20, Top = 7, Width = width - 40, Height = 26, Font = Title, ForeColor = Ink, BackColor = Color.Transparent, Text = heading, UseMnemonic = false, AutoEllipsis = true });
+        var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 56, FlowDirection = FlowDirection.RightToLeft, BackColor = Canvas, Padding = new Padding(16, 12, 16, 10), WrapContents = false };
+        footer.Paint += (_, e) => { using var pen = new Pen(Line); e.Graphics.DrawLine(pen, 0, 0, footer.Width, 0); };
         f.Controls.Add(footer);
-        f.Controls.Add(new Label { Left = 20, Top = 16, Width = width - 40, Height = 30, Font = Title, ForeColor = Ink, BackColor = Color.Transparent, Text = heading, UseMnemonic = false });
+        f.Controls.Add(head);
+        f.Controls.Add(stripe);
         return (f, footer);
     }
 
@@ -207,7 +289,7 @@ static class Theme
         DarkInputs(f);
         // Tab order in every dialog: fields, then the action button, then Cancel last
         if (f.CancelButton is Control { Parent: FlowLayoutPanel row } last) last.TabIndex = row.Controls.Count;
-        if (f.CancelButton == null)   // no Cancel button: Esc still closes
+        if (f.CancelButton == null)
         {
             f.KeyPreview = true;
             f.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) f.DialogResult = DialogResult.Cancel; };
@@ -220,40 +302,51 @@ static class Theme
     {
         foreach (Control c in parent.Controls)
         {
-            if (c is TextBox t) { t.BackColor = Canvas; t.ForeColor = Ink; t.BorderStyle = BorderStyle.FixedSingle; DarkScroll(t); }
-            if (c is Label or CheckBox or RadioButton) c.BackColor = Color.Transparent;
+            if (c is TextBox t) { t.BackColor = Well; t.ForeColor = Ink; t.BorderStyle = BorderStyle.FixedSingle; DarkScroll(t); }
+            else if (c is ListBox lb) { lb.BackColor = Well; lb.ForeColor = Text; lb.BorderStyle = BorderStyle.FixedSingle; DarkScroll(lb); }
+            else if (c is ComboBox cb) { cb.BackColor = Well; cb.ForeColor = Ink; cb.FlatStyle = FlatStyle.Flat; }
+            else if (c is Label or CheckBox or RadioButton) c.BackColor = Color.Transparent;
             DarkInputs(c);
         }
     }
 }
 
-// Flat toolbar drawing. Item.Name picks the look: "primary", "danger" or normal.
+// Industrial dark dropdown color table
 class DarkColors : ProfessionalColorTable
 {
     public override Color ToolStripDropDownBackground => Theme.Raised;
     public override Color ImageMarginGradientBegin => Theme.Raised;
     public override Color ImageMarginGradientMiddle => Theme.Raised;
     public override Color ImageMarginGradientEnd => Theme.Raised;
-    public override Color MenuBorder => Theme.Line;
-    public override Color MenuItemBorder => Theme.AccentSoft;
+    public override Color MenuBorder => Theme.Edge;
+    public override Color MenuItemBorder => Theme.Accent;
     public override Color MenuItemSelected => Theme.AccentSoft;
     public override Color SeparatorDark => Theme.Line;
     public override Color SeparatorLight => Theme.Raised;
 }
 
-// Flat toolbar drawing. Item.Name picks the look: "primary", "danger", "outline" or normal.
+// Sharp industrial toolbar & menu rendering. Item.Name picks the look: "primary", "danger", "outline" or normal.
 class FlatRenderer : ToolStripProfessionalRenderer
 {
     public FlatRenderer() : base(new DarkColors()) => RoundedEdges = false;
+
     protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
     {
         if (e.ToolStrip is ToolStripDropDown) { base.OnRenderToolStripBackground(e); return; }
-        Aurora.Glass(e.Graphics, e.ToolStrip, e.ToolStrip.ClientRectangle);
+        using var b = new SolidBrush(e.ToolStrip.BackColor);
+        e.Graphics.FillRectangle(b, e.AffectedBounds);
+        using var pen = new Pen(Theme.Line);
+        if (e.ToolStrip is StatusStrip)
+            e.Graphics.DrawLine(pen, 0, 0, e.ToolStrip.Width, 0);
+        else if (e.ToolStrip.Dock == DockStyle.Top)
+            e.Graphics.DrawLine(pen, 0, e.ToolStrip.Height - 1, e.ToolStrip.Width, e.ToolStrip.Height - 1);
     }
+
     protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
     {
         if (e.ToolStrip is ToolStripDropDown) base.OnRenderToolStripBorder(e);
     }
+
     protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e) => Back(e);
     protected override void OnRenderDropDownButtonBackground(ToolStripItemRenderEventArgs e) => Back(e);
 
@@ -261,44 +354,78 @@ class FlatRenderer : ToolStripProfessionalRenderer
     {
         var i = e.Item;
         var r = new Rectangle(0, 0, i.Width - 1, i.Height - 1);
+        if (r.Width < 2 || r.Height < 2) return;
         bool hot = i.Enabled && (i.Selected || i.Pressed), chosen = i is ToolStripButton { Checked: true };
         Color? back = null, border = null;
-        if (i.Name == "primary") back = !i.Enabled ? Theme.NeutralSoft : hot ? Theme.AccentDark : Theme.Accent;
-        else if (i.Name == "danger" && i.Enabled) { back = hot ? Theme.BadSoft : Color.Transparent; border = Theme.Bad; }
-        else if (chosen) { back = Theme.AccentSoft; border = hot ? Theme.Ink : Theme.Accent; }
-        else if (hot) back = Theme.Hover;
-        else if (i.Name == "outline") border = Theme.Edge;
+        if (i.Name == "primary")
+        {
+            back = !i.Enabled ? Theme.NeutralSoft : hot ? Theme.AccentDark : Theme.Accent;
+            border = !i.Enabled ? Theme.Line : back;
+        }
+        else if (i.Name == "danger" && i.Enabled)
+        {
+            back = hot ? Theme.BadSoft : Color.Transparent;
+            border = Theme.Bad;
+        }
+        else if (chosen)
+        {
+            back = Theme.AccentSoft;
+            border = hot ? Theme.Ink : Theme.Accent;
+        }
+        else if (hot)
+        {
+            back = Theme.Hover;
+            border = Theme.Edge;
+        }
+        else if (i.Name == "outline")
+        {
+            back = Theme.Raised;
+            border = Theme.Edge;
+        }
         if (back == null && border == null) return;
-        Theme.Fill(e.Graphics, r, Theme.Px(10), back ?? Color.Transparent, border);
+        Theme.Fill(e.Graphics, r, Theme.Px(Theme.Radius), back ?? Color.Transparent, border);
+        if (chosen && i.Name != "primary" && i.Name != "danger")
+        {
+            using var bar = new SolidBrush(Theme.Accent);
+            e.Graphics.FillRectangle(bar, r.X + 1, r.Bottom - Theme.Px(2), Math.Max(0, r.Width - 1), Theme.Px(2));
+        }
     }
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
         if (e.Item is ToolStripButton or ToolStripDropDownButton)
         {
-            var color = !e.Item.Enabled ? Theme.Faint : e.Item.Name == "primary" ? Theme.OnAccent : e.Item.Name == "danger" ? Theme.Bad : Theme.Text;
+            var color = !e.Item.Enabled ? Theme.Faint
+                : e.Item.Name == "primary" ? Theme.OnAccent
+                : e.Item.Name == "danger" ? Theme.Bad
+                : e.Item is ToolStripButton { Checked: true } ? Theme.Ink
+                : Theme.Text;
             TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, color, e.TextFormat | TextFormatFlags.EndEllipsis);
             return;
         }
-        if (e.Item is ToolStripMenuItem && e.Item.ForeColor != Theme.Bad) e.TextColor = Theme.Text;
+        if (e.Item is ToolStripMenuItem && e.Item.ForeColor != Theme.Bad) e.TextColor = e.Item.Enabled ? Theme.Text : Theme.Faint;
         base.OnRenderItemText(e);
     }
 
-    // the built-in tick is black, which disappears on the dark menu
-    protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e) =>
-        TextRenderer.DrawText(e.Graphics, "\u2713", Theme.Bold, e.ImageRectangle, Theme.Accent, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+    protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+    {
+        int sz = Theme.Px(6);
+        var r = e.ImageRectangle;
+        using var b = new SolidBrush(Theme.Accent);
+        e.Graphics.FillRectangle(b, r.X + (r.Width - sz) / 2, r.Y + (r.Height - sz) / 2, sz, sz);
+    }
 
     protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e) { e.ArrowColor = Theme.Muted; base.OnRenderArrow(e); }
 
     protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
     {
         using var pen = new Pen(Theme.Line);
-        if (e.Vertical) e.Graphics.DrawLine(pen, e.Item.Width / 2, Theme.Px(6), e.Item.Width / 2, e.Item.Height - Theme.Px(6));
+        if (e.Vertical) e.Graphics.DrawLine(pen, e.Item.Width / 2, Theme.Px(5), e.Item.Width / 2, e.Item.Height - Theme.Px(5));
         else e.Graphics.DrawLine(pen, Theme.Px(6), e.Item.Height / 2, e.Item.Width - Theme.Px(6), e.Item.Height / 2);
     }
 }
 
-// Tabs drawn as underlined headings
+// Machined rack tabs: recessed strip, raised active tab capped with a 2px Signal Amber bar
 class FlatTabs : TabControl
 {
     public FlatTabs()
@@ -307,6 +434,7 @@ class FlatTabs : TabControl
         Padding = new Point(Theme.Px(16), Theme.Px(7));
         Font = Theme.Bold;
     }
+
     protected override void OnControlAdded(ControlEventArgs e)
     {
         base.OnControlAdded(e);
@@ -314,80 +442,92 @@ class FlatTabs : TabControl
         p.BackColor = Theme.Surface; p.Font = Theme.Body;
         p.TextChanged += (_, _) => Invalidate();
     }
+
     protected override void OnSelectedIndexChanged(EventArgs e) { Invalidate(); base.OnSelectedIndexChanged(e); }
     protected override void OnGotFocus(EventArgs e) { Invalidate(); base.OnGotFocus(e); }
     protected override void OnLostFocus(EventArgs e) { Invalidate(); base.OnLostFocus(e); }
+
     protected override void OnPaint(PaintEventArgs e)
     {
-        Aurora.Glass(e.Graphics, this, ClientRectangle);
+        var g = e.Graphics;
+        g.Clear(Theme.PanelHead);
+        if (TabCount == 0 || ClientSize.Width < 2 || ClientSize.Height < 2) return;
+        int stripBottom = GetTabRect(0).Bottom;
+        using (var rule = new Pen(Theme.Line))
+            g.DrawLine(rule, 0, stripBottom, Width, stripBottom);
         for (int i = 0; i < TabCount; i++)
         {
             var r = GetTabRect(i);
+            if (r.Width < 2 || r.Height < 2) continue;
             bool on = i == SelectedIndex;
-            if (on) Theme.Fill(e.Graphics, Rectangle.Inflate(r, -Theme.Px(2), -Theme.Px(3)), Theme.Px(14), Theme.AccentSoft, Focused && ShowFocusCues ? Theme.Ink : Theme.Accent);
-            TextRenderer.DrawText(e.Graphics, TabPages[i].Text, Theme.Bold, r, on ? Theme.Ink : Theme.Muted,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            if (on)
+            {
+                var body = new Rectangle(r.X, r.Y + 1, r.Width, r.Height);
+                using (var sb = new SolidBrush(Theme.Surface)) g.FillRectangle(sb, body);
+                using (var pen = new Pen(Focused && ShowFocusCues ? Theme.Ink : Theme.Line))
+                {
+                    g.DrawLine(pen, body.Left, body.Top, body.Left, body.Bottom);
+                    g.DrawLine(pen, body.Right - 1, body.Top, body.Right - 1, body.Bottom);
+                }
+                using (var cap = new SolidBrush(Theme.Accent))
+                    g.FillRectangle(cap, body.Left, body.Top, body.Width, Math.Max(2, Theme.Px(2)));
+            }
+            TextRenderer.DrawText(g, TabPages[i].Text.ToUpperInvariant(), Theme.Caption, r, on ? Theme.Ink : Theme.Muted,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        }
+        // outer chassis border around content area
+        using (var border = new Pen(Theme.Line))
+        {
+            g.DrawLine(border, 0, stripBottom, 0, Height - 1);
+            g.DrawLine(border, Width - 1, stripBottom, Width - 1, Height - 1);
+            g.DrawLine(border, 0, Height - 1, Width - 1, Height - 1);
         }
     }
 }
 
-// The backdrop. Every surface paints its own slice of one window-sized image, so the light runs unbroken behind the glass.
+// Machined graphite chassis backdrop (micro-grid pattern on dark steel). Keeps original type/method names for compatibility.
 static class Aurora
 {
     static Bitmap cache;
 
     public static Bitmap Render(Size size)
     {
-        // drawn small and scaled up: cheap to redraw on resize, and soft by nature
-        using var small = new Bitmap(160, 100);
-        using (var g = Graphics.FromImage(small))
-        {
-            g.Clear(Theme.Canvas);
-            Glow(g, new Rectangle(-50, -55, 150, 120), Color.FromArgb(30, 20, 184, 166));
-            Glow(g, new Rectangle(50, -50, 140, 130), Color.FromArgb(32, 124, 58, 237));
-            Glow(g, new Rectangle(85, 35, 130, 120), Color.FromArgb(24, 236, 72, 153));
-            Glow(g, new Rectangle(-40, 50, 150, 100), Color.FromArgb(20, 59, 130, 246));
-        }
-        var big = new Bitmap(Math.Max(1, size.Width), Math.Max(1, size.Height), System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-        using (var g = Graphics.FromImage(big))
-        {
-            g.InterpolationMode = InterpolationMode.HighQualityBilinear;
-            using var edges = new System.Drawing.Imaging.ImageAttributes();
-            edges.SetWrapMode(WrapMode.TileFlipXY);
-            g.DrawImage(small, new Rectangle(Point.Empty, big.Size), 0, 0, small.Width, small.Height, GraphicsUnit.Pixel, edges);
-        }
-        return big;
-    }
-
-    static void Glow(Graphics g, Rectangle r, Color c)
-    {
-        using var path = new GraphicsPath();
-        path.AddEllipse(r);
-        using var b = new PathGradientBrush(path) { CenterColor = c, SurroundColors = new[] { Color.FromArgb(0, c) } };
-        g.FillPath(b, path);
+        int w = Math.Max(1, size.Width), h = Math.Max(1, size.Height);
+        var bmp = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        using var g = Graphics.FromImage(bmp);
+        g.Clear(Theme.Canvas);
+        int step = Math.Max(16, Theme.Px(24));
+        using var dot = new SolidBrush(Color.FromArgb(14, 255, 255, 255));
+        for (int y = step / 2; y < h; y += step)
+            for (int x = step / 2; x < w; x += step)
+                g.FillRectangle(dot, x, y, 1, 1);
+        return bmp;
     }
 
     public static void Paint(Graphics g, Control c)
     {
         var form = c.FindForm();
-        if (form == null || form.ClientSize.Width < 1 || form.ClientSize.Height < 1) { g.Clear(Theme.Canvas); return; }
+        if (form == null || !c.IsHandleCreated || !form.IsHandleCreated || form.ClientSize.Width < 1 || form.ClientSize.Height < 1)
+        {
+            g.Clear(Theme.Canvas);
+            return;
+        }
         if (cache?.Size != form.ClientSize) { cache?.Dispose(); cache = Render(form.ClientSize); }
         var at = form.PointToClient(c.PointToScreen(Point.Empty));
         g.DrawImageUnscaled(cache, -at.X, -at.Y);
     }
 
-    // Frosted pane: the backdrop, a thin white veil and a lit edge
+    // Elevated machined plate: solid Surface fill with crisp steel outer border and top highlight edge
     public static void Glass(Graphics g, Control c, Rectangle r)
     {
-        Paint(g, c);
-        using var veil = new SolidBrush(Color.FromArgb(20, 255, 255, 255));
-        g.FillRectangle(veil, r);
-        using var edge = new Pen(Theme.Edge);
-        g.DrawRectangle(edge, r.X, r.Y, r.Width - 1, r.Height - 1);
+        if (r.Width < 1 || r.Height < 1) return;
+        using (var bg = new SolidBrush(Theme.PanelHead)) g.FillRectangle(bg, r);
+        using (var top = new Pen(Theme.Edge)) g.DrawLine(top, r.X, r.Y, r.Right - 1, r.Y);
+        using (var edge = new Pen(Theme.Line)) g.DrawRectangle(edge, r.X, r.Y, r.Width - 1, r.Height - 1);
     }
 }
 
-// A panel that shows the backdrop, frosted when Frosted is set
+// Chassis panel (machined graphite grid, or elevated control deck plate when Frosted is true)
 class AuroraPanel : Panel
 {
     public bool Frosted;
