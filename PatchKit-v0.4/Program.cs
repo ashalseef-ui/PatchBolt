@@ -3,7 +3,7 @@ static class Program
     [STAThread]
     static void Main()
     {
-        using var one = new Mutex(true, @"Local\PatchKit", out bool first);   // same name as earlier versions: they share data
+        using var one = new Mutex(true, @"Local\PatchBolt", out bool first);
         if (!first) { MessageBox.Show(App.Name + " is already running.", App.Name); return; }
         ApplicationConfiguration.Initialize();
         Application.ThreadException += (_, e) =>
