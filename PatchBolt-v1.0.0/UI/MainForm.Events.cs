@@ -5,7 +5,7 @@ partial class MainForm
     {
         messages.AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.DisplayedCells;
         messages.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
-        messages.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) MessageBox.Show(this, messages.Rows[e.RowIndex].Cells["message"].Value.ToString(), "Message"); };
+        messages.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) Dialogs.Alert(this, "Message", messages.Rows[e.RowIndex].Cells["message"].Value.ToString()); };
         messages.CellFormatting += (_, e) => { if (e.RowIndex >= 0 && messages.Rows[e.RowIndex].Cells["level"].Value?.ToString() == "ERROR") e.CellStyle.ForeColor = Theme.Bad; };
         devices.ReadOnly = false;
         devices.CurrentCellDirtyStateChanged += (_, _) => { if (devices.IsCurrentCellDirty) devices.CommitEdit(DataGridViewDataErrorContexts.Commit); };
