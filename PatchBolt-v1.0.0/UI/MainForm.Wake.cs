@@ -17,8 +17,7 @@ partial class MainForm
         if (can.Count == 0) return;
 
         var list = string.Join("\n", can.Take(15)) + (can.Count > 15 ? $"\nand {can.Count - 15} more" : "");
-        if (mode == "ask" && MessageBox.Show(this, $"{can.Count} device(s) not reachable (off, asleep or blocked):\n\n{list}\n\nWake them up with Wake-on-LAN and wait up to {WakeLimit.TotalMinutes:0} minutes?",
-            "Wake on LAN", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+        if (mode == "ask" && !Dialogs.Ask(this, "Wake on LAN", $"{can.Count} device(s) not reachable (off, asleep or blocked):\n\n{list}\n\nWake them up with Wake-on-LAN and wait up to {WakeLimit.TotalMinutes:0} minutes?", "Wake", "Skip"))
         {
             foreach (var n in can) Say(n, "Not reachable. Wake-up declined");
             return;
