@@ -12,7 +12,7 @@ partial class MainForm : IJobUi
 
     void Track(string item, string task, string status, string detail = "")
     {
-        latestTask = task;
+        if (task != "Update Catalog" || stage <= 0) latestTask = task;
         var row = workData.Rows.Cast<DataRow>().FirstOrDefault(r => (string)r["item"] == item);
         if (row == null) workData.Rows.Add(item, task, status, detail);
         else { row["task"] = task; row["status"] = status; row["detail"] = detail; }
