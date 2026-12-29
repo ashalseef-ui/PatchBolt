@@ -2,16 +2,16 @@ static class Dialogs
 {
     public static bool Login()
     {
-        var (f, footer) = Theme.Dialog(App.Name + " login", "Sign in", 400, 300);
+        var (f, footer) = Theme.Dialog(App.Name + " login", "OPERATOR SIGN IN", 420, 310);
         using var owned = f;
-        var ul = new Label { Left = 20, Top = 56, Width = 360, Height = 18, Text = "User name", ForeColor = Theme.Muted };
-        var u = new TextBox { Left = 20, Top = 76, Width = 360, PlaceholderText = @"DOMAIN\user", Text = Session.User };
-        var pl = new Label { Left = 20, Top = 110, Width = 360, Height = 18, Text = "Password", ForeColor = Theme.Muted };
-        var p = new TextBox { Left = 20, Top = 130, Width = 360, UseSystemPasswordChar = true };
-        var err = new Label { Left = 20, Top = 162, Width = 360, Height = 36, ForeColor = Theme.Bad, UseMnemonic = false };
-        var keep = new CheckBox { Text = "Keep me logged in", Left = 20, Top = 202, Width = 220 };
+        var ul = new Label { Left = 20, Top = 56, Width = 380, Height = 16, Text = "USER NAME", Font = Theme.Caption, ForeColor = Theme.Muted };
+        var u = new TextBox { Left = 20, Top = 74, Width = 380, Font = Theme.Mono, PlaceholderText = @"DOMAIN\user", Text = Session.User };
+        var pl = new Label { Left = 20, Top = 110, Width = 380, Height = 16, Text = "PASSWORD", Font = Theme.Caption, ForeColor = Theme.Muted };
+        var p = new TextBox { Left = 20, Top = 128, Width = 380, UseSystemPasswordChar = true };
+        var err = new Label { Left = 20, Top = 162, Width = 380, Height = 36, Font = Theme.MonoSmall, ForeColor = Theme.Bad, UseMnemonic = false };
+        var keep = new CheckBox { Text = "Keep me logged in (DPAPI encrypted)", Left = 20, Top = 202, Width = 280, ForeColor = Theme.Text };
         var ok = Theme.Button("Log in", primary: true);
-        var win = Theme.Button("Use my Windows account"); win.Width = 200;
+        var win = Theme.Button("Use Windows account"); win.Width = 178;
         ok.Click += (_, _) =>
         {
             try { Session.CheckLogin(u.Text.Trim(), p.Text); Session.User = u.Text.Trim(); Session.Pass = p.Text; Session.SignedIn(keep.Checked); f.DialogResult = DialogResult.OK; }
@@ -24,12 +24,12 @@ static class Dialogs
     }
 
     public static bool TypeToConfirm(IWin32Window owner, string warning, string word,
-        string caption = "Confirm removal", string heading = "Remove a protected kind of update?")
+        string caption = "Confirm removal", string heading = "REMOVE PROTECTED UPDATE?")
     {
-        var (f, footer) = Theme.Dialog(caption, heading, 460, 290);
+        var (f, footer) = Theme.Dialog(caption, heading.ToUpperInvariant(), 470, 294);
         using var owned = f;
-        var info = new Label { Left = 20, Top = 56, Width = 420, Height = 98, Text = $"{warning}\nType {word} to continue.", UseMnemonic = false };
-        var box = new TextBox { Left = 20, Top = 164, Width = 420 };
+        var info = new Label { Left = 20, Top = 56, Width = 430, Height = 96, Text = $"{warning}\n\nType {word} to continue.", ForeColor = Theme.Text, UseMnemonic = false };
+        var box = new TextBox { Left = 20, Top = 164, Width = 430, Font = Theme.MonoBold };
         var ok = Theme.Button("Continue", danger: true); ok.Enabled = false; ok.DialogResult = DialogResult.OK;
         var no = Theme.Button("Cancel"); no.DialogResult = DialogResult.Cancel;
         box.TextChanged += (_, _) => ok.Enabled = box.Text.Trim().Equals(word, StringComparison.OrdinalIgnoreCase);
@@ -41,13 +41,13 @@ static class Dialogs
     // Asked again before every deploy and uninstall. Returns null when cancelled.
     public static (string User, string Pass)? Confirm(IWin32Window owner, string action, bool needAdmin = false)
     {
-        var (f, footer) = Theme.Dialog("Log in to " + action, "Confirm it's you", 400, 278);
+        var (f, footer) = Theme.Dialog("Log in to " + action, "CONFIRM AUTHORIZATION", 420, 286);
         using var owned = f;
-        var why = new Label { Left = 20, Top = 50, Width = 360, Height = 20, Text = "Log in to " + action, ForeColor = Theme.Muted, UseMnemonic = false };
-        var u = new TextBox { Left = 20, Top = 80, Width = 360, PlaceholderText = @"DOMAIN\user", Text = Session.User != "" ? Session.User : Environment.UserDomainName + "\\" + Environment.UserName };
-        var p = new TextBox { Left = 20, Top = 118, Width = 360, PlaceholderText = "Password", UseSystemPasswordChar = true };
-        var err = new Label { Left = 20, Top = 154, Width = 360, Height = 36, ForeColor = Theme.Bad, UseMnemonic = false };
-        var ok = Theme.Button("Log in", primary: true);
+        var why = new Label { Left = 20, Top = 54, Width = 380, Height = 20, Text = ("Action: " + action).ToUpperInvariant(), Font = Theme.Caption, ForeColor = Theme.Accent, UseMnemonic = false };
+        var u = new TextBox { Left = 20, Top = 82, Width = 380, Font = Theme.Mono, PlaceholderText = @"DOMAIN\user", Text = Session.User != "" ? Session.User : Environment.UserDomainName + "\\" + Environment.UserName };
+        var p = new TextBox { Left = 20, Top = 120, Width = 380, PlaceholderText = "Password", UseSystemPasswordChar = true };
+        var err = new Label { Left = 20, Top = 156, Width = 380, Height = 36, Font = Theme.MonoSmall, ForeColor = Theme.Bad, UseMnemonic = false };
+        var ok = Theme.Button("Authorize", primary: true);
         var no = Theme.Button("Cancel"); no.DialogResult = DialogResult.Cancel;
         ok.Click += (_, _) =>
         {
