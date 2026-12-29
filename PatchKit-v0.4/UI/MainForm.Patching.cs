@@ -200,7 +200,8 @@ partial class MainForm
         using var owned = f;
         var list = new ListBox { Left = 20, Top = 56, Width = 520, Height = 100, HorizontalScrollbar = true, IntegralHeight = false };
         list.Items.AddRange(titles.Cast<object>().Append($"PCs ({names.Count}):").Concat(names.Select(n => (object)("    " + n))).ToArray());
-        var info = new Label { Left = 20, Top = 164, Width = 520, Height = 44, Text = (downloads > 0 ? $"{downloads} file(s) will be downloaded first. " : "All files are downloaded. ") + (noPackage > 0 ? $"{noPackage} update(s) have no package and will be skipped." : "") };
+        var bw = RemoteJobs.BandwidthLimitMBps > 0 ? $" Copy limit: {RemoteJobs.BandwidthLimitMBps} MB/s." : "";
+        var info = new Label { Left = 20, Top = 164, Width = 520, Height = 44, Text = (downloads > 0 ? $"{downloads} file(s) will be downloaded first. " : "All files are downloaded. ") + (noPackage > 0 ? $"{noPackage} update(s) have no package and will be skipped." : "") + bw };
         var auto = new ComboBox { Left = 20, Top = 210, Width = 520, DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Theme.Canvas, ForeColor = Theme.Ink };
         auto.Items.AddRange(new object[] { "Restart: ask me after installing", "Restart: automatically if needed (5 minute warning)", "Restart: don't restart" });
         auto.SelectedIndex = RestartAsk;
