@@ -29,8 +29,9 @@ partial class MainForm
         var d = found.Rows[0];
         var t = Table("detail", "value");
         foreach (var (label, column) in new[] { ("Device", "name"), ("Status", "status"), ("Missing updates", "missing"), ("Last good scan", "lastscan"), ("Last error", "note"),
-            ("OS", "os"), ("OS build", "build"), ("AD role", "role"), ("OU", "ou"), ("AD groups", "memberof"), ("AD group paths", "adgroups"), ("Location", "location"),
-            ("Group", "grp"), ("Subnet", "subnet"), ("MAC address", "mac"), ("Broadcast address", "broadcast") })
+            ("Logged-in user", "loggeduser"), ("OS", "os"), ("OS build", "build"), ("AD role", "role"), ("OU", "ou"), ("AD groups", "memberof"), ("AD group paths", "adgroups"), ("Location", "location"),
+            ("Group", "grp"), ("IP address", "ip"), ("Subnet", "subnet"), ("MAC address", "mac"), ("Broadcast address", "broadcast"),
+            ("Hardware UUID", "uuid"), ("AD object GUID", "adguid") })
         {
             var value = d[column]?.ToString() ?? "";
             if (column == "adgroups") value = string.Join("\n", value.Split('|', StringSplitOptions.RemoveEmptyEntries));
