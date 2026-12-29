@@ -81,8 +81,7 @@ partial class MainForm : Form
         more.DropDown.Renderer = new FlatRenderer();
         login = new ToolStripButton("Login", null, (_, _) => LoginOut());
         var header = BuildHeader(more);
-        FormClosing += (_, e) => e.Cancel = cts != null && MessageBox.Show(this, "A task is still running. Installs already started continue on the PCs, but results will not be recorded. Close anyway?",
-            App.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes;
+        FormClosing += (_, e) => e.Cancel = cts != null && !Dialogs.Ask(this, App.Name, "A task is still running. Installs already started continue on the PCs, but results will not be recorded. Close anyway?", "Close anyway", "Stay", danger: true, defaultNo: true);
 
         // Severity filter and selecting
         Theme.Style(filters, Theme.PanelHead);
@@ -198,15 +197,14 @@ partial class MainForm : Form
             top.SplitterDistance = Math.Min(Theme.Px(groupBy.SelectedIndex > 0 ? 740 : 580), top.Width / 2);
             Reload();
             ShowPage(false);   // devices page only
-            if (App.Warning != "") { Say("", App.Warning, true); MessageBox.Show(this, App.Warning, App.Name); }
+            if (App.Warning != "") { Say("", App.Warning, true); Dialogs.Alert(this, App.Name, App.Warning, warn: true); }
         };
         Shown += (_, _) => ApplyLock();
         FormClosing += (_, e) =>
         {
             var left = e.Cancel || cts != null ? new List<string>() : RemoteJobs.CleanupPending();
             if (left.Count == 0) return;
-            if (MessageBox.Show(this, $"Cleanup is left on {left.Count} PC(s):\n\n{string.Join("\n", left.Take(15))}\n\nClean up now? No closes PatchBolt and reminds you next time.",
-                App.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
+            if (!Dialogs.Ask(this, App.Name, $"Cleanup is left on {left.Count} PC(s):\n\n{string.Join("\n", left.Take(15))}\n\nClean up now? No closes PatchBolt and reminds you next time.", "Clean up now", "Close", danger: true)) return;
             e.Cancel = true;
             BeginInvoke(CleanNow);
         };
