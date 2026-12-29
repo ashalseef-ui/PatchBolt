@@ -2,13 +2,14 @@
 static partial class Reports
 {
     public const int StaleDays = 14;
-    public record PcRow(string Name, string Status, DateTime? LastScan, int Critical, int Important, int Other);
+    public record PcRow(string Name, string Status, DateTime? LastScan, int Critical, int Important, int Other, string Note = "");
 
     // The order is the order on the page
-    public enum PcState { Failed, NotSeen, Missing, Restart, Compliant }
+    public enum PcState { Failed, Eol, NotSeen, Missing, Restart, Compliant }
 
     public static PcState StateOf(PcRow p, DateTime now) =>
         p.Status.StartsWith("Failed") ? PcState.Failed
+        : (p.Note ?? "").Contains("End of Service", StringComparison.OrdinalIgnoreCase) ? PcState.Eol
         : p.LastScan is not { } seen || (now - seen).TotalDays > StaleDays ? PcState.NotSeen
         : p.Status.Contains("eboot pending") ? PcState.Restart
         : p.Status == "Compliant" ? PcState.Compliant
@@ -16,8 +17,8 @@ static partial class Reports
 
     static readonly Dictionary<PcState, (string Label, string Color)> Look = new()
     {
-        [PcState.Failed] = ("Failed", "#b42318"), [PcState.NotSeen] = ("Not seen", "#6b7280"), [PcState.Missing] = ("Updates needed", "#b54708"),
-        [PcState.Restart] = ("Restart needed", "#175cd3"), [PcState.Compliant] = ("Compliant", "#067647")
+        [PcState.Failed] = ("Failed", "#b42318"), [PcState.Eol] = ("EOL / Unsupported", "#9333ea"), [PcState.NotSeen] = ("Not seen", "#6b7280"),
+        [PcState.Missing] = ("Updates needed", "#b54708"), [PcState.Restart] = ("Restart needed", "#175cd3"), [PcState.Compliant] = ("Compliant", "#067647")
     };
 
     public static string ComplianceHtml(List<PcRow> pcs, DateTime now)
@@ -41,10 +42,11 @@ static partial class Reports
             """);
         foreach (var (state, look) in Look)
             h.Append($"<div class=\"card\" style=\"border-top-color:{look.Color}\"><b>{rows.Count(r => r.State == state)}</b>{look.Label}</div>");
-        h.Append("</div><table><thead><tr><th>PC</th><th>State</th><th>Critical</th><th>Important</th><th>Other</th><th>Last scan</th></tr></thead><tbody>");
+        h.Append("</div><table><thead><tr><th>PC</th><th>State</th><th>Critical</th><th>Important</th><th>Other</th><th>Last scan</th><th>Note</th></tr></thead><tbody>");
         foreach (var (p, state) in rows)
             h.Append($"<tr><td>{WebUtility.HtmlEncode(p.Name)}</td><td style=\"color:{Look[state].Color};font-weight:600\">{Look[state].Label}</td>"
-                + $"<td>{p.Critical}</td><td>{p.Important}</td><td>{p.Other}</td><td>{(p.LastScan is { } d ? d.ToString("yyyy-MM-dd HH:mm") : "Never")}</td></tr>");
+                + $"<td>{p.Critical}</td><td>{p.Important}</td><td>{p.Other}</td><td>{(p.LastScan is { } d ? d.ToString("yyyy-MM-dd HH:mm") : "Never")}</td>"
+                + $"<td class=\"muted\">{WebUtility.HtmlEncode(p.Note ?? "")}</td></tr>");
         return h.Append("</tbody></table><p class=\"muted\">Update counts are from each PC's last successful scan.</p></body></html>").ToString();
     }
 
@@ -53,9 +55,10 @@ static partial class Reports
         var rows = Database.Sql(@"SELECT d.name, IFNULL(d.status,''), IFNULL(d.lastscan,''),
             (SELECT COUNT(*) FROM patches p WHERE p.device=d.name AND p.severity='Critical'),
             (SELECT COUNT(*) FROM patches p WHERE p.device=d.name AND p.severity='Important'),
-            (SELECT COUNT(*) FROM patches p WHERE p.device=d.name AND IFNULL(p.severity,'') NOT IN ('Critical','Important'))
+            (SELECT COUNT(*) FROM patches p WHERE p.device=d.name AND IFNULL(p.severity,'') NOT IN ('Critical','Important')),
+            IFNULL(d.note,'')
             FROM devices d").Rows.Cast<DataRow>().Select(r => new PcRow(r[0].ToString(), r[1].ToString(),
-                DateTime.TryParse(r[2].ToString(), out var seen) ? seen : null, Convert.ToInt32(r[3]), Convert.ToInt32(r[4]), Convert.ToInt32(r[5]))).ToList();
+                DateTime.TryParse(r[2].ToString(), out var seen) ? seen : null, Convert.ToInt32(r[3]), Convert.ToInt32(r[4]), Convert.ToInt32(r[5]), r[6].ToString())).ToList();
         File.WriteAllText(file, ComplianceHtml(rows, DateTime.Now), Encoding.UTF8);
     }
 }
