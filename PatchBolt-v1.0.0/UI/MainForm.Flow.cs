@@ -26,8 +26,7 @@ partial class MainForm
         {
             var chosen = restartList.CheckedItems.Cast<string>().ToList();
             int servers = chosen.Count(ServerGuard.IsServer);
-            if (servers > 0 && MessageBox.Show(this, $"Restart {servers} server(s) or PC(s) of unknown type?", "Restart servers",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
+            if (servers > 0 && !Dialogs.Ask(this, "Restart servers", $"Restart {servers} server(s) or PC(s) of unknown type?", "Restart", "Cancel", danger: true, defaultNo: true)) return;
             restartAnswer?.TrySetResult(chosen);
         };
         later.Click += (_, _) => restartAnswer?.TrySetResult(new());
