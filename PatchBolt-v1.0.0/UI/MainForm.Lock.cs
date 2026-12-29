@@ -22,9 +22,9 @@ partial class MainForm
             int cx = card.Width / 2;
             if (Theme.Logo != null)
             {
-                int sz = Theme.Px(52);
+                int sz = Theme.Px(64);
                 g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                g.DrawImage(Theme.Logo, cx - sz / 2, Theme.Px(16), sz, sz);
+                g.DrawImage(Theme.Logo, cx - sz / 2, Theme.Px(10), sz, sz);
             }
             else
             {
