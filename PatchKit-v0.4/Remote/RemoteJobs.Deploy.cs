@@ -34,7 +34,7 @@ static partial class RemoteJobs
             return new(string.Join("\n", notes.DefaultIfEmpty("nothing selected applies to this PC")), notes.Count > 0 ? JobState.Incomplete : JobState.Done);
         }
         Logger.Log(host, $"Deploy: sending {items.Count} update(s), {copies.Count} file(s), auto restart {(restart ? "yes" : "no")}");
-        var check = Check(await Remote(host, "check", CheckScript, _ => { }, 5, true, ct));
+        var check = Check(await Remote(host, "check", CheckScript, _ => Task.CompletedTask, 5, true, ct));
         long need = copies.Sum(c => new FileInfo(c.From).Length) * 3 + (2L << 30), free = check.GetProperty("free").GetInt64();
         if (check.GetProperty("pending").GetBoolean())
         {
@@ -50,10 +50,9 @@ static partial class RemoteJobs
         }
         if (free < need) throw new Exception($"Pre-check FAILED: only {Format.Size(free)} free on the system drive, about {Format.Size(need)} needed");
         string text;
-        try { text = await Remote(host, "deploy", DeployScript, dir =>
+        try { text = await Remote(host, "deploy", DeployScript, async dir =>
         {
-            File.Delete(Path.Combine(dir, "stop.flag")); File.Delete(Path.Combine(dir, "progress.txt"));
-            var inst = Path.Combine(dir, "install");
+            var inst = Path.Combine(Path.GetDirectoryName(dir), "install");
             var keep = copies.Select(c => Path.Combine(inst, c.To)).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (Directory.Exists(inst))
             {
@@ -70,7 +69,7 @@ static partial class RemoteJobs
                     App.Status(host, $"Already on PC: {Path.GetFileName(from)}");
                     continue;
                 }
-                Copy(from, target, host, ct).GetAwaiter().GetResult();
+                await Copy(from, target, host, ct);
             }
             File.WriteAllText(Path.Combine(dir, "job.json"), JsonSerializer.Serialize(new { restart, items }));
         }, 180, false, ct); }
