@@ -17,8 +17,8 @@ static partial class RemoteJobs
             await RelayGate.WaitAsync(ct);
             try
             {
-                Check(await Remote(helper, "relay", RelayScript, dir => File.WriteAllLines(Path.Combine(dir, "relay.txt"),
-                    new[] { string.Join(",", macs), string.Join(",", broadcasts) }), 2, true, ct));
+                Check(await Remote(helper, "relay", RelayScript, dir => { File.WriteAllLines(Path.Combine(dir, "relay.txt"),
+                    new[] { string.Join(",", macs), string.Join(",", broadcasts) }); return Task.CompletedTask; }, 2, true, ct));
                 return helper;
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { Logger.LogError(target, "Wake relay through " + helper + " failed", ex); }
