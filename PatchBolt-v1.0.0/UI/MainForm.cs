@@ -32,6 +32,7 @@ partial class MainForm : Form
     {
         SuspendLayout();
         Text = App.Name; Font = Theme.Body; BackColor = Theme.Canvas; ForeColor = Theme.Text; StartPosition = FormStartPosition.CenterScreen;
+        if (Theme.AppIcon != null) Icon = Theme.AppIcon;
         Theme.DarkTitle(this);
         WindowState = FormWindowState.Maximized;
         var area = Screen.PrimaryScreen.WorkingArea;
