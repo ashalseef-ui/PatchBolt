@@ -112,8 +112,8 @@ public class LogicTests
         Assert.Equal(Reports.PcState.NotSeen, Reports.StateOf(ok with { LastScan = now.AddDays(-15) }, now));
         Assert.Equal(Reports.PcState.Failed, Reports.StateOf(ok with { Status = "Failed, reboot pending" }, now));
         var html = Reports.ComplianceHtml(new List<Reports.PcRow> { ok, ok with { Name = "pc2", Status = "Missing patches" } }, now);
-        Assert.True(html.Contains(">50%<"));
-        Assert.True(html.Contains("pc&lt;1&gt;"));
+        Assert.Contains(">50%<", html);
+        Assert.Contains("pc&lt;1&gt;", html);
         Assert.True(html.IndexOf("pc2") < html.IndexOf("pc&lt;1&gt;"));
     }
 
