@@ -30,10 +30,13 @@ partial class MainForm
     {
         var keep = Selected().ToHashSet();
         loading = true;
-        Grids.Bind(devices, Grids.Typed(Database.Sql(@"SELECT d.name, d.status, (SELECT COUNT(*) FROM patches p WHERE p.device=d.name) AS missing,
+        var dt = Grids.Typed(Database.Sql(@"SELECT d.name, d.status, (SELECT COUNT(*) FROM patches p WHERE p.device=d.name) AS missing,
             (SELECT SUM(size) FROM patches p WHERE p.device=d.name) AS size, (SELECT COUNT(*) FROM patches p WHERE p.device=d.name AND p.size IS NULL) AS size_unknown, CASE WHEN EXISTS(SELECT 1 FROM cleanup c WHERE c.device=d.name) THEN 'Pending' ELSE '' END AS cleanup, d.os, d.lastscan,
             CASE WHEN IFNULL(d.note,'')<>'' THEN d.note WHEN EXISTS(SELECT 1 FROM outcome o WHERE o.device=d.name) THEN (SELECT SUM(CASE WHEN o.checked='verified' THEN 1 ELSE 0 END) || '/' || COUNT(*) || ' verified' FROM outcome o WHERE o.device=d.name) ELSE '' END AS note,
-            d.mac, d.grp, d.ou, d.subnet, d.role, d.build, d.location, d.memberof, d.adgroups FROM devices d ORDER BY d.name")));
+            d.mac, d.grp, d.ou, d.subnet, d.role, d.build, d.location, d.memberof, d.adgroups FROM devices d ORDER BY d.name"));
+        dt.Columns.Add("select", typeof(bool)).SetOrdinal(0);
+        foreach (DataRow r in dt.Rows) r["select"] = keep.Contains(r["name"].ToString());
+        Grids.Bind(devices, dt);
         if (devices.DataSource is DataTable list) { FillFilters(list); FilterDevices(list); }
         Reselect(keep);
         loading = false;
