@@ -8,6 +8,7 @@ partial class MainForm
     Button filterButton, scanButton, patchButton, actionsButton, adButton, stopBarButton;
     SplitContainer activity;
     ToolStripButton activityToggle;
+    ToolStripLabel repoLink;
 
     static Padding Pad(int x, int y) => new(Theme.Px(x), Theme.Px(y), Theme.Px(x), Theme.Px(y));
 
@@ -18,10 +19,20 @@ partial class MainForm
         Theme.Style(header, Theme.Surface);
         header.Padding = Pad(8, 3);
         activityToggle = new ToolStripButton("Activity log", null, (_, _) => { ShowPage(false); ShowActivity(activity.Panel2Collapsed); });
+        repoLink = new ToolStripLabel { IsLink = true, LinkColor = Theme.Accent, ActiveLinkColor = Theme.Ink, VisitedLinkColor = Theme.Accent, Font = Theme.Small, Margin = new Padding(0, 0, Theme.Px(14), 0) };
+        repoLink.Click += (_, _) => { try { Directory.CreateDirectory(Repository.Repo); System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Repository.Repo) { UseShellExecute = true }); } catch (Exception ex) { Say("", "Cannot open repository: " + ex.Message, true); } };
+        SyncRepoLink();
         var name = new ToolStripLabel(App.Name) { Font = Theme.Title, ForeColor = Theme.Ink, Margin = new Padding(0, 0, Theme.Px(24), 0) };
         header.Items.Add(name);
-        foreach (var i in new ToolStripItem[] { login, more, activityToggle }) { Theme.Roomy(i); i.Alignment = ToolStripItemAlignment.Right; header.Items.Add(i); }
+        foreach (var i in new ToolStripItem[] { login, more, activityToggle, repoLink }) { Theme.Roomy(i); i.Alignment = ToolStripItemAlignment.Right; header.Items.Add(i); }
         return header;
+    }
+
+    void SyncRepoLink()
+    {
+        if (repoLink == null) return;
+        repoLink.Text = "Repo: " + Repository.Repo;
+        repoLink.ToolTipText = "Open repository folder: " + Repository.Repo;
     }
 
     // Search, status chips, filters and add
@@ -50,7 +61,7 @@ partial class MainForm
 
         var addButton = BarButton("+ Add devices", 124);
         addButton.Click += (_, _) => add.PerformClick();
-        adButton = BarButton("Add from AD", 112);
+        adButton = BarButton("Add from AD", 112, primary: true);
         adButton.Click += (_, _) => adImport.PerformClick();
 
         var row = new TableLayoutPanel { Dock = DockStyle.Top, Height = Theme.Px(38), ColumnCount = 5, RowCount = 1, BackColor = Color.Transparent, Padding = new Padding(0, 0, 0, Theme.Px(4)), Margin = Padding.Empty };
@@ -66,9 +77,9 @@ partial class MainForm
         return row;
     }
 
-    static Button BarButton(string text, int width)
+    static Button BarButton(string text, int width, bool primary = false)
     {
-        var b = Theme.Button(text);
+        var b = Theme.Button(text, primary);
         b.Width = Theme.Px(width); b.Height = Theme.Px(30);
         b.Anchor = AnchorStyles.Right; b.Margin = new Padding(Theme.Px(6), 0, 0, 0);
         return b;
