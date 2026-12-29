@@ -111,6 +111,28 @@ partial class MainForm
         UpdateButtons();
     }
 
+    void SelectCriticalImportant()
+    {
+        if (missing.DataSource is not DataTable t) return;
+        missing.EndEdit();
+        BindingContext[t].EndCurrentEdit();
+        foreach (DataRow r in t.Rows)
+            if ((string)r["severity"] is "Critical" or "Important") { picked.Add((string)r["title"]); r["select"] = true; }
+        UpdateButtons();
+    }
+
+    void ClearPicked()
+    {
+        picked.Clear();
+        if (missing.DataSource is DataTable t)
+        {
+            missing.EndEdit();
+            BindingContext[t].EndCurrentEdit();
+            foreach (DataRow r in t.Rows) r["select"] = false;
+        }
+        UpdateButtons();
+    }
+
     void Filter()
     {
         var t = missing.DataSource as DataTable;
@@ -139,7 +161,20 @@ partial class MainForm
         wakeSetup.Enabled = msi.Enabled = on && chosen > 0;
         setMac.Enabled = on && chosen == 1;
         show.Enabled = on && Session.LoggedIn && chosen == 1;
-        all.Enabled = none.Enabled = rows;
+        var missingTable = missing.DataSource as DataTable;
+        var selRows = Picked();
+        int totalUpdates = missingTable?.Rows.Count ?? 0, selCount = selRows.Count;
+        long selBytes = selRows.Sum(r => r["size"] is DBNull ? 0L : Convert.ToInt64(r["size"]));
+        int selUnknown = selRows.Count(r => r["size"] is DBNull), noPkg = selRows.Count(r => (string)r["repo"] == "No repo package");
+        bool anyVisibleUnchecked = missingTable != null && missingTable.DefaultView.Cast<DataRowView>().Any(v => v.Row["select"] is not true);
+        bool anyCritImpUnchecked = missingTable != null && missingTable.Rows.Cast<DataRow>().Any(r => (string)r["severity"] is "Critical" or "Important" && r["select"] is not true);
+        all.Enabled = rows && anyVisibleUnchecked;
+        critImp.Enabled = on && tabs.SelectedIndex == 0 && anyCritImpUnchecked;
+        none.Enabled = on && tabs.SelectedIndex == 0 && selCount > 0;
+        none.Text = selCount > 0 ? $"Clear ({selCount})" : "Clear";
+        pickedLabel.Text = totalUpdates == 0 ? "" : $"{selCount} of {totalUpdates} selected"
+            + (selCount > 0 && selBytes > 0 ? $" ({Format.Size(selBytes)}{(selUnknown > 0 ? "+" : "")})" : "")
+            + (noPkg > 0 ? $" · {noPkg} no pkg" : "");
         uninstall.Enabled = on && Session.LoggedIn && tabs.SelectedIndex == 1 && installedDevice != "" && installed.SelectedRows.Count == 1 && !Cell(SelectedUpdate(), "protection").StartsWith(KbProtection.Blocked);
         protect.Enabled = idle && installedDevice != "" && installed.SelectedRows.Count == 1;
         export.Enabled = on && missing.Rows.Count > 0;
