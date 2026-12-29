@@ -1,21 +1,24 @@
-// Sidebar beside the device list: pick what to group by, then a group. It combines with the search box and the filters.
+// Sidebar beside the device list: pick what to group by, then a group. Combines with search and filters.
 partial class MainForm
 {
     static readonly (string Name, string Column)[] GroupFields = { ("No grouping", ""), ("Location", "location"), ("OU", "ou"), ("Subnet", "subnet"),
         ("OS", "os"), ("Status", "status"), ("Group", "grp"), ("AD group", "adgroups"), ("OS build", "build") };
     static string GroupByFile => Path.Combine(App.Data, "groupby.txt");
     readonly ComboBox groupBy = new() { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat };
-    readonly ListBox groupList = new() { Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, IntegralHeight = false, HorizontalScrollbar = true };
-    string groupKey = "";   // "" = all devices
+    readonly ListBox groupList = new() { Dock = DockStyle.Fill, BorderStyle = BorderStyle.FixedSingle, IntegralHeight = false, HorizontalScrollbar = true };
+    string groupKey = "";
     bool grouping;
 
     Control BuildGroupSide()
     {
-        var side = new Panel { Dock = DockStyle.Left, Width = Theme.Px(170), Padding = new Padding(Theme.Px(6)), BackColor = Theme.Surface };
-        groupBy.BackColor = groupList.BackColor = Theme.Raised;
+        var side = new Panel { Dock = DockStyle.Left, Width = Theme.Px(176), Padding = new Padding(Theme.Px(6)), BackColor = Theme.PanelHead };
+        side.Paint += (_, e) => { using var pen = new Pen(Theme.Line); e.Graphics.DrawLine(pen, side.Width - 1, 0, side.Width - 1, side.Height); };
+        groupBy.BackColor = groupList.BackColor = Theme.Well;
         groupBy.ForeColor = groupList.ForeColor = Theme.Ink;
+        groupList.Font = Theme.MonoSmall;
         groupBy.AccessibleName = "Group devices by";
         groupList.AccessibleName = "Device groups";
+        Theme.DarkScroll(groupList);
         foreach (var f in GroupFields) groupBy.Items.Add(f.Name);
         var saved = File.Exists(GroupByFile) ? File.ReadAllText(GroupByFile).Trim() : "";
         groupBy.SelectedIndex = Math.Max(0, Array.FindIndex(GroupFields, f => f.Name == saved));
@@ -23,17 +26,17 @@ partial class MainForm
         {
             groupKey = "";
             try { File.WriteAllText(GroupByFile, (string)groupBy.SelectedItem); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // not worth an error
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             Search();
         };
         groupList.SelectedIndexChanged += (_, _) =>
         {
             if (grouping || groupList.SelectedItem is not Choice c) return;
             groupKey = c.Where;
-            BeginInvoke(Search);   // the list is rebuilt by Search, so let this event finish first
+            BeginInvoke(Search);
         };
-        var caption = new Label { Dock = DockStyle.Top, Height = Theme.Px(26), ForeColor = Theme.Muted };
-        void Sync() { caption.Text = "By " + (string)groupBy.SelectedItem; side.Visible = groupBy.SelectedIndex > 0; }
+        var caption = new Label { Dock = DockStyle.Top, Height = Theme.Px(22), Font = Theme.Caption, ForeColor = Theme.Accent, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleLeft };
+        void Sync() { caption.Text = ("BY " + (string)groupBy.SelectedItem).ToUpperInvariant(); side.Visible = groupBy.SelectedIndex > 0; }
         groupBy.SelectedIndexChanged += (_, _) => Sync();
         groupBy.Width = Theme.Px(140);
         side.Controls.Add(groupList); side.Controls.Add(caption);
@@ -51,7 +54,7 @@ partial class MainForm
         static string L(string s) => Q(Regex.Replace(s, @"[\[\]*%]", "[$0]"));
         if (column != "")
         {
-            bool ad = column == "adgroups";   // a device can be in several AD groups
+            bool ad = column == "adgroups";
             string[] Values(DataRow r) => ad ? r[column].ToString().Split('|', StringSplitOptions.RemoveEmptyEntries) : new[] { r[column].ToString() };
             var groups = rows.SelectMany(r => Values(r).DefaultIfEmpty("").Distinct(StringComparer.OrdinalIgnoreCase))
                 .GroupBy(v => v, StringComparer.OrdinalIgnoreCase).OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase);
@@ -62,7 +65,7 @@ partial class MainForm
             }
         }
         int at = items.FindIndex(c => c.Where == groupKey);
-        if (at < 0) { at = 0; groupKey = ""; }   // the chosen group has no devices left
+        if (at < 0) { at = 0; groupKey = ""; }
         grouping = true;
         groupList.BeginUpdate();
         int top = groupList.TopIndex;
