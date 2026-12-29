@@ -18,13 +18,23 @@ partial class MainForm
             using (var border = new Pen(Theme.Edge)) g.DrawRectangle(border, 0, 0, card.Width - 1, card.Height - 1);
             using (var stripe = new SolidBrush(Theme.Accent)) g.FillRectangle(stripe, 1, 1, card.Width - 2, Math.Max(3, Theme.Px(3)));
             Theme.Corners(g, Rectangle.Inflate(card.ClientRectangle, -Theme.Px(8), -Theme.Px(10)), Theme.Line, Theme.Px(10));
-            // geometric padlock emblem
-            int cx = card.Width / 2, top = Theme.Px(28);
-            using var pen = new Pen(Theme.Accent, Math.Max(2, Theme.Px(2)));
-            g.DrawArc(pen, cx - Theme.Px(9), top, Theme.Px(18), Theme.Px(16), 180, 180);
-            Theme.Fill(g, new Rectangle(cx - Theme.Px(13), top + Theme.Px(10), Theme.Px(26), Theme.Px(20)), Theme.Px(2), Theme.AccentSoft, Theme.Accent);
-            using var key = new SolidBrush(Theme.Accent);
-            g.FillRectangle(key, cx - Theme.Px(2), top + Theme.Px(17), Theme.Px(4), Theme.Px(7));
+            // PatchBolt branding emblem (falls back to geometric padlock if resource missing)
+            int cx = card.Width / 2;
+            if (Theme.Logo != null)
+            {
+                int sz = Theme.Px(52);
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.DrawImage(Theme.Logo, cx - sz / 2, Theme.Px(16), sz, sz);
+            }
+            else
+            {
+                int top = Theme.Px(28);
+                using var pen = new Pen(Theme.Accent, Math.Max(2, Theme.Px(2)));
+                g.DrawArc(pen, cx - Theme.Px(9), top, Theme.Px(18), Theme.Px(16), 180, 180);
+                Theme.Fill(g, new Rectangle(cx - Theme.Px(13), top + Theme.Px(10), Theme.Px(26), Theme.Px(20)), Theme.Px(2), Theme.AccentSoft, Theme.Accent);
+                using var key = new SolidBrush(Theme.Accent);
+                g.FillRectangle(key, cx - Theme.Px(2), top + Theme.Px(17), Theme.Px(4), Theme.Px(7));
+            }
         };
 
         var eyebrow = new Label { Text = "ACCESS CONTROL  \u00B7  CONSOLE LOCKED", Font = Theme.Caption, ForeColor = Theme.Accent, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleCenter };
