@@ -26,6 +26,29 @@ static class Theme
 
     public static readonly int Radius = 2, CardRadius = 3;
 
+    public static readonly Image Logo = LoadLogo();
+    public static readonly Icon AppIcon = LoadIcon();
+
+    static Image LoadLogo()
+    {
+        try
+        {
+            using var s = typeof(Theme).Assembly.GetManifestResourceStream("patchbolt-logo.png");
+            return s == null ? null : Image.FromStream(s);
+        }
+        catch { return null; }
+    }
+
+    static Icon LoadIcon()
+    {
+        try
+        {
+            using var s = typeof(Theme).Assembly.GetManifestResourceStream("patchbolt.ico");
+            return s == null ? null : new Icon(s);
+        }
+        catch { return null; }
+    }
+
     // ---- dark window chrome ----
 
     [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attribute, ref int value, int size);
