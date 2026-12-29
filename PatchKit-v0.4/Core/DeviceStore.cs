@@ -64,8 +64,8 @@ static partial class DeviceStore
             Reports.Audit(host, "Device replaced", "Archived old data");
             return;
         }
-        if (!string.IsNullOrWhiteSpace(adGuid) && string.IsNullOrWhiteSpace(oldAd)) Database.Sql("UPDATE devices SET adguid=@p1 WHERE name=@p0", host, adGuid);
-        if (!string.IsNullOrWhiteSpace(hwUuid) && string.IsNullOrWhiteSpace(oldHw)) Database.Sql("UPDATE devices SET uuid=@p1 WHERE name=@p0", host, hwUuid);
+        if (!string.IsNullOrWhiteSpace(adGuid) && string.IsNullOrWhiteSpace(oldAd)) { Database.Sql("UPDATE devices SET adguid=@p1 WHERE name=@p0", host, adGuid); Logger.Log(host, $"AD objectGUID recorded: {adGuid}"); }
+        if (!string.IsNullOrWhiteSpace(hwUuid) && string.IsNullOrWhiteSpace(oldHw)) { Database.Sql("UPDATE devices SET uuid=@p1 WHERE name=@p0", host, hwUuid); Logger.Log(host, $"Hardware UUID recorded: {hwUuid}"); }
     }
 
     static void ArchiveDir(string src, string dst)
