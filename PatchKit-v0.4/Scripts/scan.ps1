@@ -66,6 +66,6 @@ if (-not $o.uuid -or $o.uuid -match '^F+$|^0+$') {
   try { $o.uuid = "$((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography' -ErrorAction SilentlyContinue).MachineGuid)" } catch { }
 }
 try { $o.loggeduser = "$((Get-WmiObject Win32_ComputerSystem).UserName)" } catch { $o.loggeduser = '' }
-Write-KitLog "finished, ok=$($o.ok)"
+Write-KitLog "host=$env:COMPUTERNAME uuid=$($o.uuid) finished, ok=$($o.ok)"
 ConvertTo-Json -InputObject $o -Depth 5 | Set-Content "$d\scan.tmp" -Encoding UTF8
 Move-Item "$d\scan.tmp" "$d\scan.json" -Force
