@@ -3,7 +3,7 @@ $d = $PSScriptRoot
 $inst = Join-Path (Split-Path $d -Parent) 'install'
 function Write-KitLog($m) {
   try {
-    $f = "$d\patchkit.log"
+    $f = "$d\patchbolt.log"
     if ((Test-Path $f) -and (Get-Item $f).Length -gt 1MB) { Move-Item $f "$f.1" -Force }
     Add-Content $f "$(Get-Date -Format s)`tdeploy`t$m"
   } catch { }
