@@ -35,9 +35,13 @@ function Find-Updates {
     if (-not (Test-Path $cab)) { throw 'wsusscn2.cab not found on PC' }
     $mgr = New-Object -ComObject Microsoft.Update.ServiceManager
     $svc = $mgr.AddScanPackageService('Offline Sync Service', $cab, 1)
-    $q.ServerSelection = 3   # ssOthers (offline scan cab)
-    $q.ServiceID = $svc.ServiceID
-    $r = $q.Search("IsInstalled=0 and Type='Software'")
+    try {
+      $q.ServerSelection = 3   # ssOthers (offline scan cab)
+      $q.ServiceID = $svc.ServiceID
+      $r = $q.Search("IsInstalled=0 and Type='Software'")
+    } finally {
+      try { $mgr.RemoveService($svc.ServiceID) } catch { }
+    }
   } else {
     $q.ServerSelection = 2   # Windows Update online
     $r = $q.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
@@ -56,13 +60,15 @@ try {
   $o = @{ ok = $true; os = $win.Caption; build = "$($win.BuildNumber)"; updates = $list }
 } catch { $o = @{ ok = $false; error = "$_" }; Write-KitLog "failed: $_" }
 $o.pending = [bool]((Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or
-  (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'))
+  (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or
+  (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\JoinDomain') -or
+  ((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations))
 $o.mac = @($macs) -join ','
 $o.broadcast = @($broadcasts | Select-Object -Unique) -join ','
 $o.ip = @($ips | Select-Object -Unique) -join ', '
 $o.subnet = @($subnets | Select-Object -Unique) -join ', '
 try { $o.uuid = "$((Get-WmiObject Win32_ComputerSystemProduct).UUID)" } catch { $o.uuid = '' }
-if (-not $o.uuid -or $o.uuid -match '^F+$|^0+$') {
+if (-not $o.uuid -or $o.uuid -match '^F+$|^0+$|^03000200-0400-0500-0006-000700080009$') {
   try { $o.uuid = "$((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography' -ErrorAction SilentlyContinue).MachineGuid)" } catch { }
 }
 try { $o.loggeduser = "$((Get-WmiObject Win32_ComputerSystem).UserName)" } catch { $o.loggeduser = '' }
