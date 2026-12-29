@@ -5,7 +5,7 @@ partial class MainForm
     static readonly string[] ChipNames = { "All", "Compliant", "Missing patches", "Restart or rescan", "Failed" };
     static readonly string[][] ChipStatuses = { null, new[] { "Compliant" }, new[] { "Missing patches" }, new[] { "Reboot pending", "Deployed, rescan", "Incomplete" }, new[] { "Failed", "Failed, reboot pending" } };
     int chip;
-    Button filterButton, scanButton, patchButton, actionsButton, adButton, stopBarButton;
+    Button filterButton, resetFilterButton, scanButton, patchButton, actionsButton, adButton, stopBarButton;
     SplitContainer activity;
     ToolStripButton activityToggle;
     ToolStripLabel repoLink;
@@ -28,7 +28,7 @@ partial class MainForm
         header.Padding = Pad(10, 4);
 
         ToolStripItem badge = Theme.Logo != null
-            ? new ToolStripLabel { Image = Theme.Logo, ImageScaling = ToolStripItemImageScaling.SizeToFit, AutoSize = false, Size = new Size(Theme.Px(26), Theme.Px(26)), Margin = new Padding(0, 0, Theme.Px(6), 0) }
+            ? new ToolStripLabel { Image = Theme.Logo, ImageScaling = ToolStripItemImageScaling.SizeToFit, AutoSize = false, Size = new Size(Theme.Px(20), Theme.Px(20)), Margin = new Padding(0, Theme.Px(1), Theme.Px(6), 0) }
             : new ToolStripLabel("\u25A0") { Font = Theme.Bold, ForeColor = Theme.Accent, Margin = new Padding(0, 0, Theme.Px(6), 0) };
         var name = new ToolStripLabel(App.Name.ToUpperInvariant()) { Font = Theme.Title, ForeColor = Theme.Ink, Margin = new Padding(0, 0, Theme.Px(10), 0) };
         var div = new ToolStripSeparator { Margin = new Padding(Theme.Px(2), Theme.Px(6), Theme.Px(10), Theme.Px(6)) };
@@ -119,7 +119,9 @@ partial class MainForm
         find.LostFocus += (_, _) => searchBox.Invalidate();
         searchBox.Controls.Add(find);
 
-        filterButton = BarButton("Filters", 104);
+        resetFilterButton = BarButton("Reset filters", 104);
+        resetFilterButton.Click += (_, _) => { ClearFilters(); Search(); SyncToolbar(); };
+        filterButton = BarButton("Filters", 96);
         filterButton.Click += (_, _) => { filterPanel.Visible = !filterPanel.Visible; SyncToolbar(); };
 
         var addButton = BarButton("+ Add devices", 122);
@@ -129,19 +131,99 @@ partial class MainForm
 
         var row = new TableLayoutPanel
         {
-            Dock = DockStyle.Top, Height = Theme.Px(40), ColumnCount = 5, RowCount = 1,
+            Dock = DockStyle.Top, Height = Theme.Px(40), ColumnCount = 6, RowCount = 1,
             BackColor = Theme.PanelHead, Padding = new Padding(Theme.Px(6), Theme.Px(5), Theme.Px(6), Theme.Px(5)), Margin = Padding.Empty
         };
         row.Paint += (_, e) => { using var pen = new Pen(Theme.Line); e.Graphics.DrawRectangle(pen, 0, 0, row.Width - 1, row.Height - 1); };
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Theme.Px(246)));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Theme.Px(112)));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Theme.Px(104)));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Theme.Px(130)));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, Theme.Px(122)));
         row.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        row.Controls.Add(searchBox, 0, 0); row.Controls.Add(chips, 1, 0); row.Controls.Add(filterButton, 2, 0); row.Controls.Add(addButton, 3, 0); row.Controls.Add(adButton, 4, 0);
-        find.TabIndex = 0; chips.TabIndex = 1; filterButton.TabIndex = 2; addButton.TabIndex = 3; adButton.TabIndex = 4;
+        row.Controls.Add(searchBox, 0, 0); row.Controls.Add(chips, 1, 0); row.Controls.Add(resetFilterButton, 2, 0); row.Controls.Add(filterButton, 3, 0); row.Controls.Add(addButton, 4, 0); row.Controls.Add(adButton, 5, 0);
+        find.TabIndex = 0; chips.TabIndex = 1; resetFilterButton.TabIndex = 2; filterButton.TabIndex = 3; addButton.TabIndex = 4; adButton.TabIndex = 5;
         return row;
+    }
+
+    // Word / Excel style tabbed ribbon toolbar organized by feature group
+    Control BuildRibbon(ToolStripDropDownButton more)
+    {
+        var ribbonTabs = new FlatTabs { Dock = DockStyle.Top, Height = Theme.Px(68) };
+
+        ToolStrip MakeStrip()
+        {
+            var s = new ToolStrip { Dock = DockStyle.Fill, GripStyle = ToolStripGripStyle.Hidden, ShowItemToolTips = true, Padding = new Padding(Theme.Px(8), Theme.Px(4), Theme.Px(8), Theme.Px(4)) };
+            Theme.Style(s, Theme.Surface);
+            return s;
+        }
+
+        ToolStripButton Rib(ToolStrip s, string text, Action a, string look = "outline")
+        {
+            var b = new ToolStripButton(text, null, (_, _) => a()) { Name = look, Font = Theme.Small, Padding = new Padding(Theme.Px(8), Theme.Px(3), Theme.Px(8), Theme.Px(3)), Margin = new Padding(Theme.Px(2), Theme.Px(1), Theme.Px(2), Theme.Px(1)) };
+            s.Items.Add(b);
+            return b;
+        }
+
+        // Tab 1: Home (daily fleet operations)
+        var home = MakeStrip();
+        Rib(home, "+ Add devices", () => add.PerformClick());
+        Rib(home, "Add from AD", () => adImport.PerformClick(), "primary");
+        home.Items.Add(new ToolStripSeparator());
+        Rib(home, "Scan", () => scan.PerformClick());
+        Rib(home, "Patch selected", () => patch.PerformClick());
+        Rib(home, "Verify & rescan", () => restart.PerformClick());
+        Rib(home, "Restart", () => reboot.PerformClick());
+        Rib(home, "Retry failed", () => retry.PerformClick());
+        home.Items.Add(new ToolStripSeparator());
+        Rib(home, "Wake on LAN", () => wake.PerformClick());
+        Rib(home, "Remove selected", () => remove.PerformClick(), "danger");
+        Rib(home, "Stop task", () => cancel.PerformClick(), "danger");
+
+        // Tab 2: Deploy & Tools
+        var dep = MakeStrip();
+        Rib(dep, "Download updates", () => download.PerformClick());
+        Rib(dep, "Deploy selected", () => deploy.PerformClick(), "primary");
+        dep.Items.Add(new ToolStripSeparator());
+        Rib(dep, "Install MSI...", () => msi.PerformClick());
+        Rib(dep, "Enable wake...", () => wakeSetup.PerformClick());
+        Rib(dep, "Set MAC...", () => setMac.PerformClick());
+        dep.Items.Add(new ToolStripSeparator());
+        Rib(dep, "Clean up leftovers", CleanNow);
+        Rib(dep, "Repository...", () => repo.PerformClick());
+
+        // Tab 3: Reports & Logs (surfaces reports that were previously hidden inside More tools)
+        var rep = MakeStrip();
+        Rib(rep, "Compliance report (HTML)", SaveCompliance, "primary");
+        Rib(rep, "Export missing CSV", ExportCsv);
+        rep.Items.Add(new ToolStripSeparator());
+        Rib(rep, "Audit log", OpenAudit);
+        Rib(rep, "Open app log", OpenLog);
+        Rib(rep, "Open reports folder", () =>
+        {
+            try
+            {
+                var dir = Path.Combine(App.Data, "reports");
+                Directory.CreateDirectory(dir);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dir) { UseShellExecute = true });
+            }
+            catch (Exception ex) { Say("", "Cannot open reports folder: " + ex.Message, true); }
+        });
+
+        // Tab 4: View & Settings
+        var view = MakeStrip();
+        Rib(view, "Reset filters", () => { ClearFilters(); Search(); SyncToolbar(); });
+        Rib(view, "Toggle activity log", () => { ShowPage(false); ShowActivity(activity.Panel2Collapsed); });
+        Rib(view, "Clear messages", () => wipe.PerformClick());
+        view.Items.Add(new ToolStripSeparator());
+        Rib(view, "More settings...", () => more.ShowDropDown());
+
+        ribbonTabs.TabPages.Add(Page("Home", home));
+        ribbonTabs.TabPages.Add(Page("Deploy", dep));
+        ribbonTabs.TabPages.Add(Page("Reports", rep));
+        ribbonTabs.TabPages.Add(Page("View", view));
+        return ribbonTabs;
     }
 
     static Button BarButton(string text, int width, bool primary = false)
