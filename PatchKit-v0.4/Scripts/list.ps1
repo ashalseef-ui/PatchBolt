@@ -1,4 +1,4 @@
-$d = "$env:SystemRoot\PatchKit"
+$d = $PSScriptRoot
 function Write-KitLog($m) {
   try {
     $f = "$d\patchkit.log"
