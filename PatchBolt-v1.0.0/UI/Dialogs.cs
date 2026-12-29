@@ -59,4 +59,29 @@ static class Dialogs
         f.Shown += (_, _) => p.Focus();
         return Theme.Show(f, owner) == DialogResult.OK ? (u.Text.Trim(), p.Text) : null;
     }
+
+    public static void Alert(IWin32Window owner, string title, string message, bool warn = false)
+    {
+        int lines = Math.Clamp((message ?? "").Split('\n').Length, 3, 14);
+        int h = Math.Clamp(136 + lines * 19, 200, 440);
+        var (f, footer) = Theme.Dialog(title, title.ToUpperInvariant(), 500, h);
+        using var owned = f;
+        var box = new TextBox { Left = 20, Top = 56, Width = 460, Height = h - 124, Text = message ?? "", Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, ForeColor = warn ? Theme.Warn : Theme.Text, BackColor = Theme.Surface };
+        var ok = Theme.Button("OK", primary: !warn, danger: warn); ok.DialogResult = DialogResult.OK;
+        f.Controls.Add(box); footer.Controls.Add(ok); f.AcceptButton = ok; f.CancelButton = ok;
+        Theme.Show(f, owner);
+    }
+
+    public static bool Ask(IWin32Window owner, string title, string message, string yesText = "Yes", string noText = "No", bool danger = false, bool defaultNo = false)
+    {
+        int lines = Math.Clamp((message ?? "").Split('\n').Length, 3, 14);
+        int h = Math.Clamp(136 + lines * 19, 210, 460);
+        var (f, footer) = Theme.Dialog(title, title.ToUpperInvariant(), 500, h);
+        using var owned = f;
+        var box = new TextBox { Left = 20, Top = 56, Width = 460, Height = h - 124, Text = message ?? "", Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, ForeColor = Theme.Text, BackColor = Theme.Surface };
+        var yes = Theme.Button(yesText, primary: !danger, danger: danger); yes.DialogResult = DialogResult.Yes;
+        var no = Theme.Button(noText); no.DialogResult = DialogResult.No;
+        f.Controls.Add(box); footer.Controls.AddRange(new Control[] { no, yes }); f.AcceptButton = defaultNo ? no : yes; f.CancelButton = no;
+        return Theme.Show(f, owner) == DialogResult.Yes;
+    }
 }
