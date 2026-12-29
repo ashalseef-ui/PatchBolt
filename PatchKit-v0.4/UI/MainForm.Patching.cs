@@ -213,7 +213,7 @@ partial class MainForm
         var error = new Label { Left = 20, Top = 462, Width = 520, Height = 40, ForeColor = Theme.Bad, UseMnemonic = false };
         var later = new CheckBox { Left = 20, Top = 242, Width = 240, Text = "Install later, at:" };
         var time = new DateTimePicker { Left = 270, Top = 242, Width = 100, Format = DateTimePickerFormat.Custom, CustomFormat = "HH:mm", ShowUpDown = true, Value = DateTime.Today.AddHours(22), Enabled = false };
-        var note = new Label { Left = 20, Top = 274, Width = 520, Height = 40, Text = $"No more PCs are started after installs fail on {BrakeLimit}. For a later start, keep PatchKit open and this PC on." };
+        var note = new Label { Left = 20, Top = 274, Width = 520, Height = 40, Text = $"No more PCs are started after installs fail on {BrakeLimit}. For a later start, keep PatchBolt open and this PC on." };
         later.CheckedChanged += (_, _) => { time.Enabled = later.Checked; if (later.Checked && auto.SelectedIndex == RestartAsk) auto.SelectedIndex = RestartNone; };
         var pilot = new CheckBox { Left = 390, Top = 242, Width = 150, Text = "Pilot first", Visible = names.Count > 1 };
         var ok = Theme.Button("Install", primary: true);
