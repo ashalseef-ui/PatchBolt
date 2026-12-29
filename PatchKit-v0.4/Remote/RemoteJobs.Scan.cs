@@ -4,7 +4,7 @@ static partial class RemoteJobs
 
     public static async Task Scan(string host, CancellationToken ct, bool verify = false)
     {
-        using var json = JsonDocument.Parse(await Remote(host, "scan", Script, _ => { }, 45, true, ct));
+        using var json = JsonDocument.Parse(await Remote(host, "scan", Script, _ => Task.CompletedTask, 45, true, ct));
         var o = json.RootElement;
         WakeOnLan.SaveNetwork(host, o);   // kept even if the update search failed
         if (!o.GetProperty("ok").GetBoolean()) throw new Exception(o.GetProperty("error").GetString());
