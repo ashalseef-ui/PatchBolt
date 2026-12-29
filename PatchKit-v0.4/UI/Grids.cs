@@ -7,15 +7,25 @@ static class Grids
     static bool binding;
     static string LayoutFile => Path.Combine(App.Data, "layout.txt");
 
+    static readonly HashSet<string> MonoColumns = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "kb", "size", "missing", "devices", "lastscan", "time", "installed_on",
+        "build", "mac", "broadcast", "subnet", "ip", "uuid", "adguid"
+    };
+
     public static void Setup(DataGridView g, string name)
     {
         g.Name = name;
         g.AllowUserToOrderColumns = true;
         if (orders.Count == 0 && File.Exists(LayoutFile))
-            foreach (var p in File.ReadAllLines(LayoutFile).Select(l => l.Split('=', 2)).Where(p => p.Length == 2)) orders[p[0]] = p[1].Replace("size_gb", "size");   // column renamed
+            foreach (var p in File.ReadAllLines(LayoutFile).Select(l => l.Split('=', 2)).Where(p => p.Length == 2)) orders[p[0]] = p[1].Replace("size_gb", "size");
         g.CellFormatting += (_, e) =>
         {
-            if (e.ColumnIndex < 0 || e.RowIndex < 0 || g.Columns[e.ColumnIndex].Name != "size") return;
+            if (e.ColumnIndex < 0 || e.RowIndex < 0) return;
+            var colName = g.Columns[e.ColumnIndex].Name;
+            if (colName == "name" && name == "devices") e.CellStyle.Font = Theme.MonoBold;
+            else if (MonoColumns.Contains(colName)) e.CellStyle.Font = Theme.MonoSmall;
+            if (colName != "size") return;
             var cells = g.Rows[e.RowIndex].Cells;
             bool none = g.Columns.Contains("missing") && Convert.ToInt32(cells["missing"].Value) == 0;
             int unknown = g.Columns.Contains("size_unknown") ? Convert.ToInt32(cells["size_unknown"].Value) : 0;
@@ -40,7 +50,7 @@ static class Grids
     static void Save()
     {
         try { File.WriteAllLines(LayoutFile, orders.Select(o => o.Key + "=" + o.Value)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // layout is not worth an error
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     public static void Bind(DataGridView g, DataTable t)
@@ -63,7 +73,7 @@ static class Grids
             foreach (var n in order.Split(','))
                 if (g.Columns.Contains(n)) g.Columns[n].DisplayIndex = i++;
         }
-        else if (g.Name == "missing")   // what matters for deciding comes first
+        else if (g.Name == "missing")
         {
             int i = 0;
             foreach (var n in new[] { "select", "severity", "title", "size", "devices", "repo", "kb", "results", "lastscan", "size_source" })
@@ -74,15 +84,33 @@ static class Grids
             c.SortMode = c.Name == "severity" ? DataGridViewColumnSortMode.Programmatic : DataGridViewColumnSortMode.Automatic;
             c.ReadOnly = c.Name != "select";
             if (c.Name is "urls" or "rank" or "size_unknown" or "adgroups") c.Visible = false;
-            if (g.Name == "devices" && c.Name is not ("name" or "status" or "missing" or "lastscan" or "note")) c.Visible = false;   // the rest is on the Device details tab
-            if (c.Name == "size") c.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
-            c.HeaderText = Header(g.Name, c.Name);   // display text only; code and saved layout use c.Name
+            if (g.Name == "devices" && c.Name is not ("name" or "status" or "missing" or "lastscan" or "note")) c.Visible = false;
+            if (c.Name is "size" or "missing" or "devices") c.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
+            c.HeaderText = Header(g.Name, c.Name).ToUpperInvariant();
             c.MinimumWidth = Theme.Px(30);
-            c.Resizable = DataGridViewTriState.True;   // drag a divider; double-click it to fit, as in Excel
-            int width = c.Name switch { "select" => 40, "status" when g.Name == "devices" => 135, "missing" when g.Name == "devices" => 70, "name" when g.Name == "devices" => 130, "note" when g.Name == "devices" => 220, "severity" => 105, "size" => 90, "devices" when g.Name == "missing" => 72, "title" => 440, "message" => 640, "detail" => 460, "details" => 320, "name" => g.Name == "installed" ? 300 : 140,
-                "status" => 140, "lastscan" or "os" or "installed_on" or "item" => 150, "missing" or "devices" or "level" or "time" => 90, _ => 120 };
+            c.Resizable = DataGridViewTriState.True;
+            int width = c.Name switch
+            {
+                "select" => 40,
+                "status" when g.Name == "devices" => 152,
+                "missing" when g.Name == "devices" => 72,
+                "name" when g.Name == "devices" => 136,
+                "note" when g.Name == "devices" => 210,
+                "severity" => 112,
+                "size" => 96,
+                "repo" => 132,
+                "devices" when g.Name == "missing" => 66,
+                "title" => 420,
+                "message" => 640,
+                "detail" => 460,
+                "details" => 320,
+                "name" => g.Name == "installed" ? 300 : 140,
+                "status" => 148,
+                "lastscan" or "os" or "installed_on" or "item" => 146,
+                "missing" or "devices" or "level" or "time" => 88,
+                _ => 120
+            };
             c.Width = orders.TryGetValue(g.Name + ".w." + c.Name, out var w) && int.TryParse(w, out var px) ? px : Theme.Px(width);
-            // the last useful column takes the spare width, unless the user has sized it
             if ((g.Name, c.Name) is ("devices", "note") or ("missing", "title") && !orders.ContainsKey(g.Name + ".w." + c.Name))
             {
                 c.MinimumWidth = Theme.Px(c.Name == "title" ? 260 : 140);
@@ -106,7 +134,8 @@ static class Grids
         "memberof" => "AD groups",
         "build" => "OS build",
         "KB" or "kb" => "KB",
-        "lastscan" => "Last good scan",
+        "devices" when grid == "missing" => "PCs",
+        "lastscan" => "Last scan",
         "note" => "Last outcome",
         _ => char.ToUpper(column[0]) + column[1..].Replace('_', ' ')
     };
