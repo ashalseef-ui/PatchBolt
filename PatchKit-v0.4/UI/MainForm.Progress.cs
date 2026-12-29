@@ -8,9 +8,9 @@ partial class MainForm
     readonly DataGridView popupRows = Grid();
     readonly Dictionary<string, double> reached = new(StringComparer.OrdinalIgnoreCase);   // a bar never moves back within a step
     readonly Panel overlay = new() { Visible = false, BackColor = Theme.Canvas };
-    readonly Panel box = new() { BackColor = Theme.Surface, Padding = new Padding(Theme.Px(12)) };
+    readonly Panel box = new() { BackColor = Theme.Surface, Padding = new Padding(Theme.Px(14)) };
     readonly DataGridView popupMessages = Grid();
-    readonly Label messageTitle = new() { Dock = DockStyle.Top, Height = Theme.Px(28), ForeColor = Theme.Ink, Font = Theme.Bold, TextAlign = ContentAlignment.BottomLeft, UseMnemonic = false };
+    readonly Label messageTitle = new() { Dock = DockStyle.Top, Height = Theme.Px(26), ForeColor = Theme.Muted, BackColor = Theme.PanelHead, Font = Theme.Caption, TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(Theme.Px(8), 0, 0, 0), UseMnemonic = false };
     DataView popupLog;
     Button stopButton, hideButton, filterMessages, continueButton;
     Control[] blocked = Array.Empty<Control>();
@@ -31,9 +31,14 @@ partial class MainForm
         popupRows.Columns["detail"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         foreach (DataGridViewColumn c in popupRows.Columns) c.SortMode = DataGridViewColumnSortMode.NotSortable;
         Theme.Style(popupRows);
-        popupRows.RowTemplate.Height = Theme.Px(40);   // text above, bar below
+        popupRows.RowTemplate.Height = Theme.Px(40);
         typeof(DataGridView).GetProperty("DoubleBuffered", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(popupRows, true);
         popupRows.CellPainting += PaintProgress;
+        popupRows.CellFormatting += (_, e) =>
+        {
+            if (e.RowIndex >= 0 && e.ColumnIndex >= 0 && popupRows.Columns[e.ColumnIndex].Name is "item" or "task")
+                e.CellStyle.Font = e.ColumnIndex == 0 ? Theme.MonoBold : Theme.Caption;
+        };
         var fileMenu = new ContextMenuStrip { Renderer = new FlatRenderer(), ShowImageMargin = false };
         var cancelFile = fileMenu.Items.Add("Cancel this download");
         string file = "";
@@ -58,7 +63,14 @@ partial class MainForm
             popupMessages.Columns["target"].Width = Theme.Px(160);
             text.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
         };
-        popupMessages.CellFormatting += (_, e) => { if (e.RowIndex >= 0 && popupMessages.Rows[e.RowIndex].Cells["level"].Value?.ToString() == "ERROR") e.CellStyle.ForeColor = Theme.Bad; };
+        popupMessages.CellFormatting += (_, e) =>
+        {
+            if (e.RowIndex < 0 || e.ColumnIndex < 0) return;
+            var col = popupMessages.Columns[e.ColumnIndex].Name;
+            if (col is "time" or "target") e.CellStyle.Font = Theme.MonoSmall;
+            else if (col == "level") e.CellStyle.Font = Theme.Caption;
+            if (popupMessages.Rows[e.RowIndex].Cells["level"].Value?.ToString() == "ERROR") e.CellStyle.ForeColor = Theme.Bad;
+        };
         popupMessages.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) MessageBox.Show(this, popupMessages.Rows[e.RowIndex].Cells["message"].Value.ToString(), "Message"); };
 
         stopButton = Theme.Button("Stop", danger: true);
@@ -70,13 +82,23 @@ partial class MainForm
         continueButton = Theme.Button("Continue to deploy", primary: true);
         continueButton.Click += async (_, _) => await ContinueToDeploy();
         foreach (var b in new[] { hideButton, stopButton, filterMessages, continueButton }) b.Size = new Size(Theme.Px(b == filterMessages || b == continueButton ? 150 : 96), Theme.Px(32));
-        var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = Theme.Px(52), FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, Theme.Px(10), 0, 0) };
+        var footer = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = Theme.Px(50), FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(0, Theme.Px(10), 0, 0), BackColor = Theme.Surface };
+        footer.Paint += (_, e) => { using var pen = new Pen(Theme.Line); e.Graphics.DrawLine(pen, 0, 0, footer.Width, 0); };
         footer.Controls.AddRange(new Control[] { hideButton, stopButton, filterMessages, continueButton });
 
-        var messagePane = new Panel { Dock = DockStyle.Bottom, Height = Theme.Px(210) };
+        var messagePane = new Panel { Dock = DockStyle.Bottom, Height = Theme.Px(210), BackColor = Theme.Surface };
+        messageTitle.Paint += (_, e) => { using var pen = new Pen(Theme.Line); e.Graphics.DrawLine(pen, 0, messageTitle.Height - 1, messageTitle.Width, messageTitle.Height - 1); e.Graphics.DrawLine(pen, 0, 0, messageTitle.Width, 0); };
         popupRows.TabIndex = 0;
         messagePane.Controls.Add(popupMessages); messagePane.Controls.Add(messageTitle);
         messagePane.TabIndex = 1; footer.TabIndex = 2;
+        box.Paint += (_, e) =>
+        {
+            using var border = new Pen(Theme.Edge);
+            e.Graphics.DrawRectangle(border, 0, 0, box.Width - 1, box.Height - 1);
+            var barCol = !running && errors > 0 ? Theme.Bad : !running ? Theme.Good : Theme.Accent;
+            using var top = new SolidBrush(barCol);
+            e.Graphics.FillRectangle(top, 1, 1, box.Width - 2, Math.Max(2, Theme.Px(3)));
+        };
         box.Controls.Add(popupRows); box.Controls.Add(BuildRestartPanel()); box.Controls.Add(messagePane); box.Controls.Add(banner); box.Controls.Add(footer);
         overlay.Controls.Add(box);
         Controls.Add(overlay);
@@ -102,7 +124,7 @@ partial class MainForm
     {
         popupLog.RowFilter = errorsOnly ? "level = 'ERROR'" : "";
         filterMessages.Text = errorsOnly ? "All messages" : "Errors only";
-        messageTitle.Text = (errorsOnly ? "Errors" : "Messages") + "  (double-click to read one in full)";
+        messageTitle.Text = (errorsOnly ? "EVENT LOG  \u00B7  ERRORS ONLY" : "EVENT LOG  \u00B7  ALL MESSAGES") + "   (DOUBLE-CLICK TO INSPECT)";
     }
 
     void ShowPopup()
@@ -246,14 +268,14 @@ partial class MainForm
         if (e.RowIndex < 0 || e.ColumnIndex < 0 || popupRows.Columns[e.ColumnIndex].Name != "progress") return;
         var status = e.Value as string ?? "";
         double f = popupRows.Rows[e.RowIndex].Cells[e.ColumnIndex].Tag as double? ?? 0;
-        var color = status switch { "Done" => Theme.Good, "Failed" => Theme.Bad, "Running" => Theme.Accent, "Waiting" or "Stopped" => Theme.Faint, _ => Theme.Warn };
+        var color = status switch { "Done" => Theme.Good, "Failed" => Theme.Bad, "Running" or "Waking" => Theme.Info, "Waiting" or "Stopped" => Theme.Faint, _ => Theme.Warn };
         e.Paint(e.CellBounds, DataGridViewPaintParts.Background | DataGridViewPaintParts.SelectionBackground | DataGridViewPaintParts.Border);
         var cell = e.CellBounds;
-        var label = status == "Running" && f > 0 ? $"Running  {(int)(f * 100)}%" : status;
-        TextRenderer.DrawText(e.Graphics, label, Theme.Small, new Rectangle(cell.X + Theme.Px(8), cell.Y + Theme.Px(6), cell.Width - Theme.Px(16), Theme.Px(18)), color,
+        var label = (status == "Running" && f > 0 ? $"RUNNING  {(int)(f * 100)}%" : status).ToUpperInvariant();
+        TextRenderer.DrawText(e.Graphics, label, Theme.Caption, new Rectangle(cell.X + Theme.Px(8), cell.Y + Theme.Px(6), cell.Width - Theme.Px(16), Theme.Px(16)), color,
             TextFormatFlags.Left | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-        ProgressView.Bar(e.Graphics, new Rectangle(cell.X + Theme.Px(10), cell.Bottom - Theme.Px(13), cell.Width - Theme.Px(22), Theme.Px(6)),
-            f, banner.Phase, color, status == "Running" ? ProgressView.Violet : color);
+        ProgressView.Bar(e.Graphics, new Rectangle(cell.X + Theme.Px(8), cell.Bottom - Theme.Px(14), cell.Width - Theme.Px(18), Theme.Px(8)),
+            f, banner.Phase, color, status is "Running" or "Waking" ? ProgressView.Violet : color);
         e.Handled = true;
     }
 }
