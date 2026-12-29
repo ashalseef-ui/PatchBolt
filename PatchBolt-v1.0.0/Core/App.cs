@@ -7,7 +7,7 @@ static partial class App
 
     public static readonly string Name = VersionedName();
 
-    // The version is set once, in PatchKit.csproj
+    // The version is set once, in PatchBolt.csproj
     static string VersionedName()
     {
         var v = typeof(App).Assembly.GetName().Version;

@@ -1,5 +1,9 @@
 # PatchBolt v1.0.0
 
+<p align="center">
+  <img src="assets/patchbolt-logo.png" alt="PatchBolt Logo" width="140" />
+</p>
+
 Zero-agent Windows patch management console built for domain LANs and restricted endpoints. Scans PCs for missing updates (online or offline via `wsusscn2.cab`), downloads standalone packages once to a local repository, installs them silently over SMB + Task Scheduler, and verifies the result after restart.
 
 ## Key Features
@@ -29,11 +33,11 @@ Zero-agent Windows patch management console built for domain LANs and restricted
 Requires **Windows** and the **.NET 8 SDK** (`build.bat` auto-detects `C:\Program Files\dotnet` and installs `.NET 8 SDK` via `winget` if missing).
 
 ```bat
-PatchKit-v0.4\build.bat
-PatchKit.Tests\test.bat
+PatchBolt-v1.0.0\build.bat
+PatchBolt.Tests\test.bat
 ```
 
-- Published single-file executable: `PatchKit-v0.4\publish\PatchBolt-v1.0.0.exe`
+- Published single-file executable: `PatchBolt-v1.0.0\publish\PatchBolt-v1.0.0.exe`
 - Runtime data folder (next to the exe): `data\patchbolt.db`, `data\patchbolt.log`, `data\audit.csv`, `data\reports\`
 - Default package repository: `%USERPROFILE%\Downloads\patch-repository`
 
@@ -41,20 +45,22 @@ PatchKit.Tests\test.bat
 
 ## Verification & Test Status
 
-- **Logic unit tests (`PatchKit.Tests\LogicTests.cs`):** 25 pure-logic xUnit tests covering `InstallOrder`, `Catalog`, `WakeOnLan`, `OutcomeStore`, `ServerGuard`, `FailureBrake`, `Speed`, `Repository.Installable`, `JobResult`, `JobRunner.Label`, `Reports.ComplianceHtml`, and `Pilot` (including the `xUnit2009` fix to `Assert.Contains`).
+- **Logic unit tests (`PatchBolt.Tests\LogicTests.cs`):** 25 pure-logic xUnit tests covering `InstallOrder`, `Catalog`, `WakeOnLan`, `OutcomeStore`, `ServerGuard`, `FailureBrake`, `Speed`, `Repository.Installable`, `JobResult`, `JobRunner.Label`, `Reports.ComplianceHtml`, and `Pilot` (including the `xUnit2009` fix to `Assert.Contains`).
 - **Windows compile & runtime smoke test:** Verified by the author on Windows during v0.4 iteration.
-- **Note for `v1.0.0` rebrand:** Please pull `main` and re-run `PatchKit-v0.4\build.bat` and `PatchKit.Tests\test.bat` to confirm the `v1.0.0` rebrand builds and all tests pass before tagging a release.
+- **Note for `v1.0.0` rebrand:** Please pull `main` and re-run `PatchBolt-v1.0.0\build.bat` and `PatchBolt.Tests\test.bat` to confirm the `v1.0.0` rebrand builds and all tests pass before tagging a release.
 
 ## Layout
 
 ```text
-PatchKit-v0.4/
+assets/
+  patchbolt-logo.png   PatchBolt branding logo
+PatchBolt-v1.0.0/
   Core/     database, devices, OS lifecycle, update categories, login, catalog, wake, AD, reports
   Remote/   SMB + Task Scheduler execution, per-job isolation, bandwidth throttle, cleanup
   Jobs/     per-PC workflow steps (DeployAndVerify, Restart, CheckRestart) and JobRunner
   Scripts/  PowerShell scripts embedded into the exe (using $PSScriptRoot)
   UI/       Industrial Design Windows Forms console
   docs/     redesign proposal documents
-PatchKit.Tests/
+PatchBolt.Tests/
   LogicTests.cs   xUnit logic tests
 ```

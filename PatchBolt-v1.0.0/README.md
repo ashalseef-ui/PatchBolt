@@ -7,7 +7,7 @@ Scans Windows PCs for missing updates (online or offline via `wsusscn2.cab`), in
 Needs Windows and the .NET 8 SDK (`build.bat` auto-detects and installs it via `winget` if missing).
 
 - `build.bat` publishes a single self-contained exe to `publish\PatchBolt-v1.0.0.exe`.
-- `..\PatchKit.Tests\test.bat` runs the xUnit logic tests.
+- `..\PatchBolt.Tests\test.bat` runs the xUnit logic tests.
 
 The app keeps its data in a `data` folder next to the exe (`patchbolt.db`, `patchbolt.log`, `audit.csv`, `reports\`).
 
