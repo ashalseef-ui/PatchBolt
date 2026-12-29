@@ -4,8 +4,11 @@ static class Database
 
     internal static SqliteConnection Open()
     {
-        var c = new SqliteConnection($"Data Source={Path.Combine(App.Data, "patchkit.db")}");
+        var c = new SqliteConnection($"Data Source={Path.Combine(App.Data, "patchkit.db")};Default Timeout=5");
         c.Open();
+        using var pragma = c.CreateCommand();
+        pragma.CommandText = "PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;";
+        pragma.ExecuteNonQuery();
         return c;
     }
 
