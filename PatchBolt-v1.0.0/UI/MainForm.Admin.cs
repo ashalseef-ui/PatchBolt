@@ -76,7 +76,7 @@ partial class MainForm
     void Remove()
     {
         var names = Selected();
-        if (names.Count == 0 || MessageBox.Show(this, $"Remove {names.Count} device(s)?\n\nAlso deletes their scan results, log entries and downloads no other device needs.", App.Name, MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+        if (names.Count == 0 || !Dialogs.Ask(this, App.Name, $"Remove {names.Count} device(s)?\n\nAlso deletes their scan results, log entries and downloads no other device needs.", "Remove", "Cancel", danger: true, defaultNo: true)) return;
         foreach (var n in names)
         {
             try { DeviceStore.RemoveDevice(n); } catch (Exception ex) { Say(n, ex.Message, true); continue; }
