@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $d = $PSScriptRoot
 $inst = Join-Path (Split-Path $d -Parent) 'install'
-function Write-KitLog($m) { try { Add-Content "$d\patchkit.log" "$(Get-Date -Format s)`tmsi`t$m" } catch { } }
+function Write-KitLog($m) { try { Add-Content "$d\patchbolt.log" "$(Get-Date -Format s)`tmsi`t$m" } catch { } }
 $raw = "$d\msi-install.log"; $token = ''; $status = 'failed'
 try {
   if ((Get-WmiObject Win32_OperatingSystem).ProductType -ne 1 -and -not (Test-Path "$d\allow-server.flag")) { throw 'This PC is a server. Scan it, then confirm SERVERS to change it' }
@@ -43,7 +43,7 @@ try {
   }
 } catch { $msg = "FAILED: $_" }
 # keep the installer log, with the token removed
-try { if (Test-Path $raw) { Get-Content $raw | ForEach-Object { if ($token) { $_.Replace($token, '<token>') } else { $_ } } | Add-Content "$d\patchkit.log" } } catch { }
+try { if (Test-Path $raw) { Get-Content $raw | ForEach-Object { if ($token) { $_.Replace($token, '<token>') } else { $_ } } | Add-Content "$d\patchbolt.log" } } catch { }
 Remove-Item $raw, $inst -Recurse -Force -ErrorAction SilentlyContinue
 if ($token) { $msg = $msg.Replace($token, '<token>') }
 Write-KitLog $msg
