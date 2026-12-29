@@ -76,7 +76,18 @@ partial class MainForm
         if (group != "") found = found.Where(p => p.Groups.Any(g => g.Split(" / ").Contains(group, StringComparer.OrdinalIgnoreCase))).ToList();
         int servers = found.Count(p => p.Server);
         var question = $"Found {found.Count} Windows computers ({servers} servers, {found.Count - servers} workstations, {found.Count(p => p.Dc)} of the servers are domain controllers). Skipped {skipped} (stale, cluster or not Windows).\n\nImport them?";
-        if (MessageBox.Show(this, question, "Import from AD", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) { workData.Clear(); return; }   // declined: no result to show
+        if (!ConfirmThemed("Import from AD", "Import computers?", question, "Import")) { workData.Clear(); return; }   // declined: no result to show
         Say("", $"Imported from AD: {ActiveDirectory.ImportAd(found, ou)} new devices");
+    }
+
+    bool ConfirmThemed(string title, string heading, string message, string okText)
+    {
+        var (f, footer) = Theme.Dialog(title, heading, 480, 230);
+        using var owned = f;
+        var info = new Label { Left = 20, Top = 58, Width = 440, Height = 96, Text = message, ForeColor = Theme.Text, UseMnemonic = false };
+        var ok = Theme.Button(okText, primary: true); ok.DialogResult = DialogResult.OK;
+        var no = Theme.Button("Cancel"); no.DialogResult = DialogResult.Cancel;
+        f.Controls.Add(info); footer.Controls.AddRange(new Control[] { no, ok }); f.AcceptButton = ok; f.CancelButton = no;
+        return Theme.Show(f, this) == DialogResult.OK;
     }
 }
