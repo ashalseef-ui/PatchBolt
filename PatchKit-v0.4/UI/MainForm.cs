@@ -203,7 +203,7 @@ partial class MainForm : Form
         {
             var left = e.Cancel || cts != null ? new List<string>() : RemoteJobs.CleanupPending();
             if (left.Count == 0) return;
-            if (MessageBox.Show(this, $"Cleanup is left on {left.Count} PC(s):\n\n{string.Join("\n", left.Take(15))}\n\nClean up now? No closes PatchKit and reminds you next time.",
+            if (MessageBox.Show(this, $"Cleanup is left on {left.Count} PC(s):\n\n{string.Join("\n", left.Take(15))}\n\nClean up now? No closes PatchBolt and reminds you next time.",
                 App.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes) return;
             e.Cancel = true;
             BeginInvoke(CleanNow);
