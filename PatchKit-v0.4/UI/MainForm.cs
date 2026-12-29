@@ -10,7 +10,7 @@ partial class MainForm : Form
     CancellationTokenSource cts;
     readonly ToolStripItem repo, clear, setMac, wakeSetup, export, audit, msi;   // entries of the More menu
     readonly ToolStripButton login, add, wake, scan, all, critImp, none, download, deploy, show, uninstall, cancel, restart, reboot, retry, patch, wipe, protect, remove;
-    readonly ToolStripLabel pickedLabel = new() { ForeColor = Theme.Muted, Margin = new Padding(Theme.Px(8), 0, 0, 0) };
+    readonly ToolStripLabel pickedLabel = new() { ForeColor = Theme.Accent, Font = Theme.MonoSmall, Margin = new Padding(Theme.Px(10), 0, 0, 0) };
     readonly ToolStrip filters = new() { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.Top };
     static readonly string[] Levels = { "All", "Critical", "Important", "Moderate", "Low", "Unspecified" };
     string level = "All", lastSelection = "";
@@ -22,7 +22,7 @@ partial class MainForm : Form
 
     static DataGridView Grid() => new()
     {
-        Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, RowHeadersVisible = false, ShowCellToolTips = false, BackgroundColor = Color.White, StandardTab = true,   // Tab leaves the grid; arrows move inside it
+        Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, RowHeadersVisible = false, ShowCellToolTips = false, BackgroundColor = Theme.Surface, StandardTab = true,
         SelectionMode = DataGridViewSelectionMode.FullRowSelect, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None
     };
     static DataTable Table(params string[] cols) { var t = new DataTable(); foreach (var c in cols) t.Columns.Add(c); return t; }
@@ -84,13 +84,13 @@ partial class MainForm : Form
             App.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes;
 
         // Severity filter and selecting
-        Theme.Style(filters, Theme.Surface);
-        filters.LayoutStyle = ToolStripLayoutStyle.Flow;   // wraps instead of hiding buttons
+        Theme.Style(filters, Theme.PanelHead);
+        filters.LayoutStyle = ToolStripLayoutStyle.Flow;
         ((FlowLayoutSettings)filters.LayoutSettings).WrapContents = true;
-        filters.Padding = new Padding(Theme.Px(8), Theme.Px(6), Theme.Px(8), Theme.Px(6));
+        filters.Padding = new Padding(Theme.Px(8), Theme.Px(5), Theme.Px(8), Theme.Px(5));
         foreach (var l in Levels)
         {
-            var b = new ToolStripButton(l) { Tag = l, Margin = new Padding(Theme.Px(1)), Padding = new Padding(Theme.Px(6), Theme.Px(3), Theme.Px(6), Theme.Px(3)) };
+            var b = new ToolStripButton(l) { Tag = l, Font = Theme.Caption, Margin = new Padding(Theme.Px(2), Theme.Px(1), Theme.Px(2), Theme.Px(1)), Padding = new Padding(Theme.Px(7), Theme.Px(4), Theme.Px(7), Theme.Px(4)) };
             b.Click += (_, _) => { missing.EndEdit(); level = (string)b.Tag; Filter(); };
             filters.Items.Add(b);
         }
@@ -114,7 +114,7 @@ partial class MainForm : Form
 
         // Installed updates have their own actions
         var installedBar = new ToolStrip { ShowItemToolTips = false, Dock = DockStyle.Top };
-        Theme.Style(installedBar, Theme.Surface);
+        Theme.Style(installedBar, Theme.PanelHead);
         installedBar.Padding = new Padding(Theme.Px(8), Theme.Px(5), Theme.Px(8), Theme.Px(5));
         show = new ToolStripButton("Show installed", null, async (_, _) => await Run("Reading installed updates", ShowInstalled)) { Name = "outline" };
         uninstall = new ToolStripButton("Uninstall", null, async (_, _) => await Run("Uninstalling", Uninstall)) { Name = "danger" };
@@ -127,14 +127,16 @@ partial class MainForm : Form
         tabs.TabPages.Add(BuildDetails());
         bottom.TabPages.Add(Page("Processing", work)); bottom.TabPages.Add(Page("Messages and errors", messages));
 
-        var top = new SplitContainer { Dock = DockStyle.Fill, SplitterWidth = Theme.Px(5), BackColor = Color.Transparent };
+        var top = new SplitContainer { Dock = DockStyle.Fill, SplitterWidth = Theme.Px(6), BackColor = Theme.Canvas };
         top.Panel1.Controls.Add(devices); top.Panel1.Controls.Add(BuildGroupSide());
         top.Panel2.Controls.Add(tabs);
         top.Panel1.BackColor = top.Panel2.BackColor = Theme.Surface;
-        var main = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = Theme.Px(5), BackColor = Color.Transparent };
+        top.Panel1.Padding = new Padding(1);
+        top.Panel1.Paint += (_, e) => { using var pen = new Pen(Theme.Line); e.Graphics.DrawRectangle(pen, 0, 0, top.Panel1.Width - 1, top.Panel1.Height - 1); };
+        var main = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterWidth = Theme.Px(6), BackColor = Theme.Canvas };
         main.Panel1.Controls.Add(top); main.Panel2.Controls.Add(bottom);
         main.Panel2.BackColor = Theme.Surface;
-        main.Panel2Collapsed = true;   // the activity log opens when there is something to watch
+        main.Panel2Collapsed = true;
         activity = main;
 
         var filterPanel = BuildFilters();
@@ -144,10 +146,11 @@ partial class MainForm : Form
         var actionBar = BuildActionBar();
         var body = new AuroraPanel { Dock = DockStyle.Fill, Padding = new Padding(Theme.Px(6)) };
         body.Controls.Add(page); body.Controls.Add(actionBar);
-        var status = new StatusStrip { BackColor = Theme.Surface, ForeColor = Theme.Muted, SizingGrip = false };
+        var status = new StatusStrip { BackColor = Theme.Well, ForeColor = Theme.Muted, SizingGrip = false, AutoSize = false, Height = Theme.Px(26) };
+        state.Font = Theme.MonoSmall;
         status.Items.AddRange(new ToolStripItem[] { state });
         state.TextAlign = ContentAlignment.MiddleLeft;
-        state.TextChanged += (_, _) => state.ForeColor = state.Text.StartsWith("Finished with") ? Theme.Bad : Theme.Muted;
+        state.TextChanged += (_, _) => state.ForeColor = state.Text.StartsWith("Finished with") ? Theme.Bad : cts != null ? Theme.Info : Theme.Muted;
         status.Renderer = new FlatRenderer();
         Controls.AddRange(new Control[] { body, header, status });
         BuildLock(body, header, status);
@@ -189,8 +192,8 @@ partial class MainForm : Form
         });
         Load += (_, _) =>
         {
-            main.SplitterDistance = main.Height * 68 / 100; // the device list gets what its columns need; the updates get the rest
-            top.SplitterDistance = Math.Min(Theme.Px(groupBy.SelectedIndex > 0 ? 660 : 490), top.Width / 2);
+            main.SplitterDistance = main.Height * 68 / 100;
+            top.SplitterDistance = Math.Min(Theme.Px(groupBy.SelectedIndex > 0 ? 740 : 580), top.Width / 2);
             Reload();
             ShowPage(false);   // devices page only
             if (App.Warning != "") { Say("", App.Warning, true); MessageBox.Show(this, App.Warning, App.Name); }
