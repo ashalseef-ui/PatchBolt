@@ -119,7 +119,17 @@ try {
       Add-Result $item.title 'ok' $(if ($restartNeeded) { 'restart needed' } else { 'installed' })
       Write-KitLog "OK $($item.title)"
     } catch {
-      $log += "FAILED  $($item.title): $_"; Add-Result $item.title 'failed' "$_"; Write-KitLog "FAILED $($item.title): $_"
+      $detail = "$_"
+      if ($item.title -match '(KB\d+)') {
+        $kbId = $Matches[1].ToUpper()
+        $existing = Get-HotFix -Id $kbId -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($existing) { $detail += " (already present: $($existing.HotFixID) installed $($existing.InstalledOn))" }
+        else {
+          $old = Get-HotFix -ErrorAction SilentlyContinue | Sort-Object InstalledOn -Descending | Select-Object -First 1
+          if ($old) { $detail += " (latest existing hotfix: $($old.HotFixID) on $($old.InstalledOn))" }
+        }
+      }
+      $log += "FAILED  $($item.title): $detail"; Add-Result $item.title 'failed' $detail; Write-KitLog "FAILED $($item.title): $detail"
       # "does not apply" is not a broken PC, so the rest may continue
       if ($item.required -and $code -ne -2145124329 -and $code -ne -2146498530) { $blocked = $item.title }
     }
