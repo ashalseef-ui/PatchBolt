@@ -1,9 +1,9 @@
-// Application log: data/patchkit.log, tab separated (time, level, target, message). Passwords are never written.
+// Application log: data/patchbolt.log, tab separated (time, level, target, message). Passwords are never written.
 static partial class Logger
 {
     static readonly object logLock = new();
-    const long LogLimit = 5 * 1048576;   // then it becomes patchkit.log.1 and a new file starts
-    public static string LogFile => Path.Combine(App.Data, "patchkit.log");
+    const long LogLimit = 5 * 1048576;   // then it becomes patchbolt.log.1 and a new file starts
+    public static string LogFile => Path.Combine(App.Data, "patchbolt.log");
 
     public static void Log(string target, string message, string level = "Info")
     {
