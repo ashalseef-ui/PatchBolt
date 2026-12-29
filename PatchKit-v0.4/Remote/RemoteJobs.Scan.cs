@@ -18,10 +18,12 @@ static partial class RemoteJobs
             File.WriteAllText(Path.Combine(dir, "offline.flag"), "1");
         }, 45, true, ct));
         var o = json.RootElement;
+        string Str(string k) => o.TryGetProperty(k, out var v) ? v.GetString() ?? "" : "";
+        DeviceStore.CheckIdentity(host, null, Str("uuid"));
         WakeOnLan.SaveNetwork(host, o);   // kept even if the update search failed
         if (!o.GetProperty("ok").GetBoolean()) throw new Exception(o.GetProperty("error").GetString());
         var ups = o.GetProperty("updates").EnumerateArray().ToList();
-        SaveScan(host, o.GetProperty("os").GetString(), ups, o.GetProperty("pending").GetBoolean(), verify);
+        SaveScan(host, Str("os"), Str("build"), Str("subnet"), Str("ip"), Str("loggeduser"), ups, o.GetProperty("pending").GetBoolean(), verify);
         SaveReport(host, ups);
         Logger.Log(host, $"Scan stored: {ups.Count} missing update(s)");
     }
@@ -48,7 +50,7 @@ static partial class RemoteJobs
     public static Task RescanAfterRestart(string host, CancellationToken ct) => Scan(host, ct, verify: true);
 
     // One transaction: a scan is stored completely or not at all
-    static void SaveScan(string host, string os, List<JsonElement> ups, bool pending, bool verify)
+    static void SaveScan(string host, string os, string build, string subnet, string ip, string loggedUser, List<JsonElement> ups, bool pending, bool verify)
     {
         var requested = verify ? OutcomeStore.Outcomes(host).Rows.Cast<DataRow>().ToList() : new List<DataRow>();
         using var c = Database.Open();
@@ -82,7 +84,8 @@ static partial class RemoteJobs
         var status = pending ? (requested.Any(Broke) ? "Failed, reboot pending" : "Reboot pending")
             : left.Any(Broke) ? "Failed" : left.Count > 0 ? "Incomplete" : ups.Count == 0 ? "Compliant" : "Missing patches";
         var note = left.Count > 0 ? $"{left.Count} requested update(s) still missing. See Messages" : "";
-        Exec("UPDATE devices SET os=@p1,status=@p2,lastscan=@p3,note=@p4 WHERE name=@p0", host, os, status, DateTime.Now.ToString("yyyy-MM-dd HH:mm"), note);
+        Exec("UPDATE devices SET os=@p1,build=COALESCE(NULLIF(@p2,''),build),subnet=COALESCE(NULLIF(@p3,''),subnet),ip=@p4,loggeduser=@p5,status=@p6,lastscan=@p7,note=@p8 WHERE name=@p0",
+            host, os, build, subnet, ip, loggedUser, status, DateTime.Now.ToString("yyyy-MM-dd HH:mm"), note);
         // Same title already checked for another PC: reuse its package
         Exec(@"UPDATE patches SET (size,urls,verified)=(SELECT o.size,o.urls,1 FROM patches o WHERE o.title=patches.title AND o.verified=1 LIMIT 1)
             WHERE device=@p0 AND EXISTS(SELECT 1 FROM patches o WHERE o.title=patches.title AND o.verified=1)", host);
