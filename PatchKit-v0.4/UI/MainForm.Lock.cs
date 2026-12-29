@@ -1,4 +1,4 @@
-// While logged out nothing about the fleet is on screen: only this page with a Log in button.
+// Industrial security lock faceplate shown while logged out (nothing about the fleet is exposed)
 partial class MainForm
 {
     AuroraPanel lockPage;
@@ -10,18 +10,38 @@ partial class MainForm
     {
         covered = behind;
         lockPage = new AuroraPanel { Dock = DockStyle.Fill, Visible = false };
-        var title = new Label { Text = $"{App.Name} is locked", Font = Theme.Number, ForeColor = Theme.Ink, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleCenter };
-        var text = new Label { Text = "Log in to see devices, updates and messages.", ForeColor = Theme.Muted, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleCenter };
-        unlock = Theme.Button("Log in", primary: true);
-        unlock.Click += (_, _) => LoginOut();
-        lockPage.Controls.AddRange(new Control[] { title, text, unlock });
-        lockPage.Resize += (_, _) =>
+
+        var card = new Panel { Size = new Size(Theme.Px(480), Theme.Px(264)), BackColor = Theme.Surface };
+        card.Paint += (_, e) =>
         {
-            int w = Theme.Px(460), x = (lockPage.Width - w) / 2, y = lockPage.Height / 2 - Theme.Px(80);
-            title.SetBounds(x, y, w, Theme.Px(44));
-            text.SetBounds(x, y + Theme.Px(52), w, Theme.Px(26));
-            unlock.SetBounds((lockPage.Width - Theme.Px(180)) / 2, y + Theme.Px(100), Theme.Px(180), Theme.Px(40));
+            var g = e.Graphics;
+            using (var border = new Pen(Theme.Edge)) g.DrawRectangle(border, 0, 0, card.Width - 1, card.Height - 1);
+            using (var stripe = new SolidBrush(Theme.Accent)) g.FillRectangle(stripe, 1, 1, card.Width - 2, Math.Max(3, Theme.Px(3)));
+            Theme.Corners(g, Rectangle.Inflate(card.ClientRectangle, -Theme.Px(8), -Theme.Px(10)), Theme.Line, Theme.Px(10));
+            // geometric padlock emblem
+            int cx = card.Width / 2, top = Theme.Px(28);
+            using var pen = new Pen(Theme.Accent, Math.Max(2, Theme.Px(2)));
+            g.DrawArc(pen, cx - Theme.Px(9), top, Theme.Px(18), Theme.Px(16), 180, 180);
+            Theme.Fill(g, new Rectangle(cx - Theme.Px(13), top + Theme.Px(10), Theme.Px(26), Theme.Px(20)), Theme.Px(2), Theme.AccentSoft, Theme.Accent);
+            using var key = new SolidBrush(Theme.Accent);
+            g.FillRectangle(key, cx - Theme.Px(2), top + Theme.Px(17), Theme.Px(4), Theme.Px(7));
         };
+
+        var eyebrow = new Label { Text = "ACCESS CONTROL  \u00B7  CONSOLE LOCKED", Font = Theme.Caption, ForeColor = Theme.Accent, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleCenter };
+        var title = new Label { Text = App.Name.ToUpperInvariant(), Font = Theme.Number, ForeColor = Theme.Ink, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleCenter };
+        var text = new Label { Text = "Authenticate to view fleet inventory, catalogs, and remote job controls.", Font = Theme.Body, ForeColor = Theme.Muted, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleCenter };
+        unlock = Theme.Button("Log in", primary: true);
+        unlock.Size = new Size(Theme.Px(180), Theme.Px(38));
+        unlock.Click += (_, _) => LoginOut();
+
+        card.Controls.AddRange(new Control[] { eyebrow, title, text, unlock });
+        eyebrow.SetBounds(Theme.Px(24), Theme.Px(72), card.Width - Theme.Px(48), Theme.Px(16));
+        title.SetBounds(Theme.Px(24), Theme.Px(92), card.Width - Theme.Px(48), Theme.Px(38));
+        text.SetBounds(Theme.Px(32), Theme.Px(136), card.Width - Theme.Px(64), Theme.Px(40));
+        unlock.Location = new Point((card.Width - unlock.Width) / 2, Theme.Px(194));
+
+        lockPage.Controls.Add(card);
+        lockPage.Resize += (_, _) => card.Location = new Point((lockPage.Width - card.Width) / 2, (lockPage.Height - card.Height) / 2);
         Controls.Add(lockPage);
     }
 
