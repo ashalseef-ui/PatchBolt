@@ -14,7 +14,8 @@ try {
     $q = (New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher()
     $n = $q.GetTotalHistoryCount()
     if ($n -gt 0) {
-      foreach ($h in $q.QueryHistory(0, $n)) {
+      $take = [Math]::Min($n, 500)
+      foreach ($h in $q.QueryHistory(0, $take)) {
         if ($h.Operation -eq 1 -and ($h.ResultCode -eq 2 -or $h.ResultCode -eq 3) -and $h.Title -match 'KB\d+') {
           $k = $Matches[0].ToUpper()
           if (-not $names.ContainsKey($k)) { $names[$k] = $h }
