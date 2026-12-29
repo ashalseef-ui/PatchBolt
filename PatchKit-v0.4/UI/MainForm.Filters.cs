@@ -3,14 +3,15 @@ partial class MainForm
 {
     record Choice(string Text, string Where) { public override string ToString() => Text; }
     readonly ComboBox[] combos = Enumerable.Range(0, 9).Select(_ => new ComboBox
-        { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, DropDownWidth = 300, Width = Theme.Px(140), BackColor = Theme.Raised, ForeColor = Theme.Ink }).ToArray();
+        { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, DropDownWidth = 300, Width = Theme.Px(140), BackColor = Theme.Well, ForeColor = Theme.Ink, Font = Theme.Small }).ToArray();
     bool filling;
 
     Control BuildFilters()
     {
-        var row = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(0, 0, 0, Theme.Px(8)), BackColor = Color.Transparent, Visible = false };
+        var row = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(Theme.Px(6), Theme.Px(5), Theme.Px(6), Theme.Px(5)), BackColor = Theme.Surface, Visible = false };
+        row.Paint += (_, e) => { using var pen = new Pen(Theme.Line); e.Graphics.DrawLine(pen, 0, row.Height - 1, row.Width, row.Height - 1); e.Graphics.DrawLine(pen, 0, 0, 0, row.Height - 1); e.Graphics.DrawLine(pen, row.Width - 1, 0, row.Width - 1, row.Height - 1); };
         foreach (var c in combos) { c.Margin = new Padding(0, Theme.Px(3), Theme.Px(8), Theme.Px(3)); c.SelectedIndexChanged += (_, _) => { if (!filling) Search(); }; row.Controls.Add(c); }
-        var choose = Theme.Button("Add / remove"); choose.Width = Theme.Px(110);
+        var choose = Theme.Button("Add / remove"); choose.Width = Theme.Px(110); choose.Height = Theme.Px(26);
         var menu = new ContextMenuStrip { Renderer = new FlatRenderer(), ShowImageMargin = false, ShowCheckMargin = true };
         var items = FilterNames.Select((name, i) =>
         {
@@ -29,10 +30,10 @@ partial class MainForm
             own.Items.Add($"Remove the {FilterNames[i]} filter", null, (_, _) => ShowFilter(at, false));
             combos[i].ContextMenuStrip = own;
         }
-        var reset = Theme.Button("Reset filters"); reset.Width = Theme.Px(110);
+        var reset = Theme.Button("Reset filters"); reset.Width = Theme.Px(110); reset.Height = Theme.Px(26);
         reset.Click += (_, _) => { for (int i = 0; i < combos.Length; i++) ShowFilter(i, true, save: false); SaveFilters(); ClearFilters(); Search(); };
         row.Controls.Add(choose); row.Controls.Add(reset);
-        row.Controls.Add(new Label { Text = "Group by", AutoSize = true, ForeColor = Theme.Muted, BackColor = Color.Transparent, Margin = new Padding(Theme.Px(16), Theme.Px(8), Theme.Px(4), 0) });
+        row.Controls.Add(new Label { Text = "GROUP BY", AutoSize = true, Font = Theme.Caption, ForeColor = Theme.Muted, BackColor = Color.Transparent, Margin = new Padding(Theme.Px(16), Theme.Px(8), Theme.Px(4), 0) });
         row.Controls.Add(groupBy);
         if (File.Exists(FilterFile))
             foreach (var name in File.ReadAllLines(FilterFile))
