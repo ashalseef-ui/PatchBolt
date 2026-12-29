@@ -85,7 +85,7 @@ static class Grids
             c.SortMode = c.Name == "severity" ? DataGridViewColumnSortMode.Programmatic : DataGridViewColumnSortMode.Automatic;
             c.ReadOnly = c.Name != "select";
             if (c.Name is "urls" or "rank" or "size_unknown" or "adgroups") c.Visible = false;
-            if (g.Name == "devices" && c.Name is not ("name" or "status" or "missing" or "lastscan" or "note")) c.Visible = false;
+            if (g.Name == "devices" && c.Name is not ("select" or "name" or "status" or "missing" or "lastscan" or "note")) c.Visible = false;
             if (c.Name is "size" or "missing" or "devices") c.DefaultCellStyle.Alignment = DataGridViewContentAlignment.MiddleRight;
             c.HeaderText = Header(g.Name, c.Name).ToUpperInvariant();
             c.MinimumWidth = Theme.Px(30);
