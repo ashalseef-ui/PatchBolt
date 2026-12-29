@@ -22,7 +22,7 @@ static partial class RemoteJobs
         new DirectoryInfo(dir).SetAccessControl(acl);
     }
 
-    // Held while working on a PC, so a second PatchKit cannot delete or replace files. Windows removes it when closed.
+    // Held while working on a PC, so a second PatchBolt cannot delete or replace files. Windows removes it when closed.
     static FileStream LockPc(string dir)
     {
         try { return new FileStream(Path.Combine(dir, "console.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose); }
@@ -45,9 +45,9 @@ static partial class RemoteJobs
         bool installStarted = false;
         FileStream held = null;
         string id = Guid.NewGuid().ToString("N")[..12];
-        string baseDir = Path.Combine(share, "PatchKit");
+        string baseDir = Path.Combine(share, "PatchBolt");
         string dir = Path.Combine(baseDir, "pk-" + id);
-        string taskName = $"PatchKit_{job}_{id}";
+        string taskName = $"PatchBolt_{job}_{id}";
         try
         {
             dynamic ts = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
@@ -59,10 +59,10 @@ static partial class RemoteJobs
             MakePrivate(baseDir);
             held = LockPc(baseDir);
             foreach (dynamic t in root.GetTasks(1))
-                if (((string)t.Name).StartsWith("PatchKit") && (int)t.State == 4) throw new Exception("A " + App.Name + " job is still running on this PC");
+                if ((((string)t.Name).StartsWith("PatchBolt") || ((string)t.Name).StartsWith("PatchKit")) && (int)t.State == 4) throw new Exception("A " + App.Name + " job is still running on this PC");
 
             foreach (dynamic t in root.GetTasks(1))
-                if (((string)t.Name).StartsWith("PatchKit"))
+                if (((string)t.Name).StartsWith("PatchBolt") || ((string)t.Name).StartsWith("PatchKit"))
                     try { root.DeleteTask((string)t.Name, 0); } catch { }   // leftovers of an interrupted session; none is running
             Directory.CreateDirectory(dir);
             clean = true;
@@ -81,7 +81,7 @@ static partial class RemoteJobs
             def.Settings.StopIfGoingOnBatteries = false;
             dynamic act = def.Actions.Create(0);
             act.Path = "powershell.exe";
-            act.Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"%SystemRoot%\\PatchKit\\pk-{id}\\{job}.ps1\"";
+            act.Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"%SystemRoot%\\PatchBolt\\pk-{id}\\{job}.ps1\"";
             dynamic task = root.RegisterTaskDefinition(taskName, def, 6, "SYSTEM", null, 5);
             bool finished = false;
             try
@@ -152,19 +152,19 @@ static partial class RemoteJobs
         }
     }
 
-    // Runs on the PC when the script ends, so it cleans up even if PatchKit has gone.
-    // Only the log and the result stay, for PatchKit to collect.
+    // Runs on the PC when the script ends, so it cleans up even if PatchBolt has gone.
+    // Only the log and the result stay, for PatchBolt to collect.
     static string SelfClean(string job, string taskName) => $$"""
 
         Get-ChildItem $PSScriptRoot -ErrorAction SilentlyContinue |
-          Where-Object { $_.Name -notlike 'patchkit.log*' -and $_.Name -ne '{{job}}.json' } |
+          Where-Object { $_.Name -notlike 'patchbolt.log*' -and $_.Name -ne '{{job}}.json' } |
           Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
         schtasks.exe /delete /tn {{taskName}} /f 2>&1 | Out-Null
         """;
 
     public static string PcFolder(string host) => Path.Combine(Repository.Repo, string.Concat(host.Split(Path.GetInvalidFileNameChars())));
 
-    // Moves the PC's log into repo\<PC name>, then removes the per-job folder (and PatchKit\ if empty)
+    // Moves the PC's log into repo\<PC name>, then removes the per-job folder (and PatchBolt\ if empty)
     static async Task<bool> CollectAndClean(string host, string baseDir, string jobDir, FileStream held)
     {
         using var first = held;
@@ -176,11 +176,11 @@ static partial class RemoteJobs
                 held ??= new FileStream(Path.Combine(baseDir, "console.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
                 if (jobDir != null && Directory.Exists(jobDir))
                 {
-                    var logs = new[] { "patchkit.log.1", "patchkit.log" }.Select(f => Path.Combine(jobDir, f)).Where(File.Exists).ToList();
+                    var logs = new[] { "patchbolt.log.1", "patchbolt.log" }.Select(f => Path.Combine(jobDir, f)).Where(File.Exists).ToList();
                     if (logs.Count > 0)
                     {
                         Directory.CreateDirectory(PcFolder(host));
-                        foreach (var log in logs) { File.AppendAllText(Path.Combine(PcFolder(host), "patchkit.log"), File.ReadAllText(log)); File.Delete(log); }
+                        foreach (var log in logs) { File.AppendAllText(Path.Combine(PcFolder(host), "patchbolt.log"), File.ReadAllText(log)); File.Delete(log); }
                     }
                     Directory.Delete(jobDir, true);
                 }
