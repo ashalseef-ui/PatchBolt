@@ -61,6 +61,22 @@ partial class MainForm
             i.Alignment = ToolStripItemAlignment.Right;
             header.Items.Add(i);
         }
+        var palette = new ToolStripDropDownButton("\u25A0") { Name = "outline", ToolTipText = "Change accent color", ForeColor = Theme.Accent, Alignment = ToolStripItemAlignment.Right, Margin = new Padding(Theme.Px(2), Theme.Px(1), Theme.Px(6), Theme.Px(1)) };
+        palette.DropDown.Renderer = new FlatRenderer();
+        foreach (var (label, ac, dk, sf) in new[]
+        {
+            ("Signal Amber", Color.FromArgb(245, 158, 11), Color.FromArgb(251, 191, 36), Color.FromArgb(44, 35, 20)),
+            ("Electric Cyan", Color.FromArgb(14, 165, 233), Color.FromArgb(56, 189, 248), Color.FromArgb(16, 37, 51)),
+            ("Emerald", Color.FromArgb(34, 197, 94), Color.FromArgb(74, 222, 128), Color.FromArgb(14, 42, 27)),
+            ("Violet", Color.FromArgb(139, 92, 246), Color.FromArgb(167, 139, 250), Color.FromArgb(34, 26, 56)),
+            ("Crimson", Color.FromArgb(239, 68, 68), Color.FromArgb(248, 113, 113), Color.FromArgb(48, 18, 21))
+        })
+        {
+            var item = new ToolStripMenuItem(label) { ForeColor = ac };
+            item.Click += (_, _) => { Theme.SetAccent(ac, dk, sf); palette.ForeColor = ac; repoLink.LinkColor = ac; Invalidate(true); };
+            palette.DropDownItems.Add(item);
+        }
+        header.Items.Insert(header.Items.IndexOf(login), palette);
         repoLink.MouseEnter += (_, _) => Tips.Show(header, "Open repository folder:\n" + Repository.Repo);
         repoLink.MouseLeave += (_, _) => Tips.Hide();
         return header;
