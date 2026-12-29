@@ -5,7 +5,7 @@ partial class MainForm
     static readonly string[] ChipNames = { "All", "Compliant", "Missing patches", "Restart or rescan", "Failed" };
     static readonly string[][] ChipStatuses = { null, new[] { "Compliant" }, new[] { "Missing patches" }, new[] { "Reboot pending", "Deployed, rescan", "Incomplete" }, new[] { "Failed", "Failed, reboot pending" } };
     int chip;   // which status chip narrows the list; 0 = all
-    Button filterButton, scanButton, patchButton, actionsButton, adButton;
+    Button filterButton, scanButton, patchButton, actionsButton, adButton, stopBarButton;
     SplitContainer activity;
     ToolStripButton activityToggle;
 
@@ -37,10 +37,13 @@ partial class MainForm
             chips.Items.Add(b);
         }
 
-        find.PlaceholderText = "Search name, status, group or OS";
+        find.PlaceholderText = "Search name, status, group or OS (Ctrl+F)";
         find.BackColor = Theme.Raised; find.ForeColor = Theme.Ink;
         find.Dock = DockStyle.None; find.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         find.TextChanged += (_, _) => SearchSoon();
+        find.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape && find.Text != "") { find.Clear(); e.Handled = true; } };
+        KeyPreview = true;
+        KeyDown += (_, e) => { if (e.Control && e.KeyCode == Keys.F && Session.LoggedIn) { find.Focus(); find.SelectAll(); e.Handled = true; } };
 
         filterButton = BarButton("Filters", 110);
         filterButton.Click += (_, _) => { filterPanel.Visible = !filterPanel.Visible; SyncToolbar(); };
@@ -77,6 +80,7 @@ partial class MainForm
         next.Click += (_, _) => nextAction();
         patchButton = Theme.Button("Patch selected"); patchButton.Click += (_, _) => patch.PerformClick();
         scanButton = Theme.Button("Scan"); scanButton.Click += (_, _) => scan.PerformClick();
+        stopBarButton = Theme.Button("Stop task", danger: true); stopBarButton.Click += (_, _) => StopTask();
         actionsButton = Theme.Button("All actions  \u25B4");
 
         var menu = new ContextMenuStrip { Renderer = new FlatRenderer(), ShowImageMargin = false };
@@ -96,7 +100,7 @@ partial class MainForm
         };
 
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Right, AutoSize = true, WrapContents = false, BackColor = Color.Transparent, Margin = Padding.Empty };
-        foreach (var (b, width) in new[] { (scanButton, 100), (patchButton, 140), (next, 200), (actionsButton, 130) })
+        foreach (var (b, width) in new[] { (stopBarButton, 110), (scanButton, 100), (patchButton, 140), (next, 200), (actionsButton, 130) })
         {
             b.Width = Theme.Px(width); b.Height = Theme.Px(30); b.Margin = new Padding(Theme.Px(8), 0, 0, 0);
             buttons.Controls.Add(b);
@@ -131,8 +135,9 @@ partial class MainForm
         if (lamps != null) for (int i = 0; i < lamps.Length; i++) lamps[i].Active = i > 0 && i == chip;
         bool some = devices.SelectedRows.Count > 0;
         // the suggested button never appears twice
-        scanButton.Visible = some && next.Text != "Scan selected";
-        patchButton.Visible = some;
+        stopBarButton.Visible = cts != null;
+        scanButton.Visible = cts == null && some && next.Text != "Scan selected";
+        patchButton.Visible = cts == null && some;
         scanButton.Enabled = scan.Enabled; patchButton.Enabled = patch.Enabled;
         actionsButton.Enabled = cts == null;
     }
