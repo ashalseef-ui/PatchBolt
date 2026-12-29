@@ -7,7 +7,27 @@ partial class MainForm
         messages.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         messages.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) MessageBox.Show(this, messages.Rows[e.RowIndex].Cells["message"].Value.ToString(), "Message"); };
         messages.CellFormatting += (_, e) => { if (e.RowIndex >= 0 && messages.Rows[e.RowIndex].Cells["level"].Value?.ToString() == "ERROR") e.CellStyle.ForeColor = Theme.Bad; };
-        devices.SelectionChanged += (_, _) => { if (!loading) RefreshSelection(); };
+        devices.ReadOnly = false;
+        devices.CurrentCellDirtyStateChanged += (_, _) => { if (devices.IsCurrentCellDirty) devices.CommitEdit(DataGridViewDataErrorContexts.Commit); };
+        devices.CellValueChanged += (_, e) =>
+        {
+            if (loading || e.RowIndex < 0 || !devices.Columns.Contains("select") || devices.Columns[e.ColumnIndex].Name != "select") return;
+            loading = true;
+            devices.Rows[e.RowIndex].Selected = devices.Rows[e.RowIndex].Cells["select"].Value is true;
+            loading = false;
+            RefreshSelection();
+        };
+        devices.SelectionChanged += (_, _) =>
+        {
+            if (loading) return;
+            if (devices.Columns.Contains("select"))
+            {
+                loading = true;
+                foreach (DataGridViewRow r in devices.Rows) r.Cells["select"].Value = r.Selected;
+                loading = false;
+            }
+            RefreshSelection();
+        };
         devices.CellMouseDown += (_, e) => { if (e.RowIndex < 0 && e.ColumnIndex >= 0) { beforeSort = Selected(); loading = true; } };
         devices.MouseUp += (_, _) => { if (loading) BeginInvoke(() => { Reselect(beforeSort); loading = false; RefreshSelection(); }); };
         missing.ColumnHeaderMouseClick += (_, e) =>
