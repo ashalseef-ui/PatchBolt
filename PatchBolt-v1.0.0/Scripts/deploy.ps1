@@ -1,4 +1,4 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $d = $PSScriptRoot
 $inst = Join-Path (Split-Path $d -Parent) 'install'
 function Write-KitLog($m) {
@@ -61,6 +61,7 @@ try {
     $n++
     $skip = $null
     if (Test-Path "$d\stop.flag") { $skip = 'stopped by user' }
+    elseif ($item.title -match 'KB5001716') { $skip = 'WU EOS notification helper (not a standalone patch)' }
     elseif ($blocked) { $skip = "an earlier required update failed: $blocked" }
     else {
       $battery = $false
@@ -97,7 +98,21 @@ try {
         }
         if ($code -eq 3010 -or $code -eq 1641) { $reboot = $true; $restartNeeded = $true }
         elseif ($code -ne 0 -and $code -ne 2359302) {
-          $why = @{ '-2145124329' = 'this update does not apply to this PC'; '-2146498530' = 'this update does not apply to this PC'; '1618' = 'another installation is already running, try again later'; '112' = 'not enough disk space on the PC'; '1603' = 'the installer hit a fatal error' }["$code"]
+          $why = @{
+            '-2145124329' = 'this update does not apply to this PC'
+            '-2146498530' = 'this update does not apply to this PC'
+            '-2147023293' = 'fatal error (0x80070643) — check Recovery partition space or run DISM /RestoreHealth'
+            '-2146498270' = 'update failed (0x800f0922) — check disk/System Reserved space, VPN, or pending reboot'
+            '-2146498529' = 'missing source files (0x800f081f) — component store corrupted, run DISM /RestoreHealth'
+            '-2146498168' = 'component store corrupted (0x800f0988) — run DISM /RestoreHealth and sfc /scannow'
+            '-2147024894' = 'file not found (0x80070002) — reset SoftwareDistribution/catroot2'
+            '-2147024891' = 'access denied (0x80070005)'
+            '-2147024809' = 'invalid parameter (0x80070057)'
+            '-2147024784' = 'not enough disk space on the PC (0x80070070)'
+            '1618' = 'another installation is already running, try again later'
+            '112' = 'not enough disk space on the PC'
+            '1603' = 'the installer hit a fatal error'
+          }["$code"]
           throw "$f failed: $(if ($why) { $why } else { 'installer error' }) (code $code)" }
       }
       $log += "OK      $($item.title)"
