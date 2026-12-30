@@ -212,4 +212,14 @@ public class LogicTests
         Assert.Equal(Reports.PcState.LifecycleReview, Reports.StateOf(pc, new DateTime(2026, 12, 2)));
     }
 
+    [Fact]
+    public async Task RemoteWaitHonorsCancellation()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var result = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"), "result.json");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            RemoteJobs.WaitForResult(result, () => 2, 1, cts.Token));
+    }
+
 }
