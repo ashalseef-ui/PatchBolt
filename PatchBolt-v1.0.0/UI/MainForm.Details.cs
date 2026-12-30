@@ -76,12 +76,13 @@ partial class MainForm
         menu.Items.Add(new ToolStripSeparator());
         var group = menu.Items.Add("Set group...", null, (_, _) => SetGroup());
         var mac = menu.Items.Add("Set MAC address...", null, (_, _) => SetMac());
+        var forceStop = menu.Items.Add("Force stop job...", null, async (_, _) => await ForceStopSelected());
         Mirror("Remove selected", remove);
         menu.Opening += (_, _) =>
         {
             foreach (var (item, source) in mirrors) item.Enabled = source.Enabled;
             group.Enabled = cts == null;
-            mac.Enabled = cts == null && devices.SelectedRows.Count == 1;
+            mac.Enabled = forceStop.Enabled = cts == null && devices.SelectedRows.Count == 1;
         };
         devices.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) tabs.SelectedIndex = 2; };
         devices.CellMouseDown += (_, e) =>
@@ -91,5 +92,16 @@ partial class MainForm
             if (!row.Selected) { devices.ClearSelection(); row.Selected = true; }
             menu.Show(Cursor.Position);
         };
+    }
+
+    async Task ForceStopSelected()
+    {
+        var names = Selected();
+        if (names.Count != 1) return;
+        var host = names[0];
+        if (!Dialogs.Ask(this, "Force stop job",
+            $"Stop and delete any running PatchBolt task on {host}?\n\nWarning: Forcing a hung install task to stop can leave Windows servicing interrupted. Only use this when an install is truly stuck.",
+            "Force stop", "Cancel", danger: true, defaultNo: true)) return;
+        await Step("Force stopping", ct => Each(new List<string> { host }, "Force stop", 1, ct, RemoteJobs.ForceStop, wake: "none"));
     }
 }
