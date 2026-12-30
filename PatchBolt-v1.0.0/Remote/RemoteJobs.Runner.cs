@@ -57,6 +57,10 @@ static partial class RemoteJobs
     // Copies a script to an isolated per-job folder on the PC, runs it as SYSTEM and returns its JSON result
     static async Task<string> Remote(string host, string job, string script, Func<string, Task> prepare, int minutes, bool stoppable, CancellationToken ct)
     {
+        var savedUuid = SavedUuid(host);
+        // An IP address can move to another PC, so only read-only jobs may run before its hardware UUID is known
+        if (savedUuid == "" && IPAddress.TryParse(host, out _) && job is not ("scan" or "list" or "reboot"))
+            throw new InvalidOperationException($"{host} is an IP address with no saved hardware UUID. Scan it first, then try again.");
         App.Status(host, "Connecting...");
         Logger.Log(host, $"Remote {job}: connecting on port 445");
         ct.ThrowIfCancellationRequested();
@@ -89,7 +93,7 @@ static partial class RemoteJobs
             var allow = Path.Combine(dir, "allow-server.flag");
             if (ServerGuard.ServerOk.Contains(host)) File.WriteAllText(allow, "confirmed");
             await prepare(dir);
-            File.WriteAllText(Path.Combine(dir, job + ".ps1"), IdentityGuard(host, job, taskName) + script + SelfClean(job, taskName));
+            File.WriteAllText(Path.Combine(dir, job + ".ps1"), IdentityGuard(host, job, taskName, savedUuid) + script + SelfClean(job, taskName));
 
             ct.ThrowIfCancellationRequested();   // Stop pressed while connecting or copying: start nothing
             dynamic def = ts.NewTask(0);
@@ -134,7 +138,12 @@ static partial class RemoteJobs
             {
                 using var doc = JsonDocument.Parse(output);
                 if (doc.RootElement.TryGetProperty("identityMismatch", out var mm) && mm.GetBoolean())
-                    throw new Exception(doc.RootElement.GetProperty("error").GetString());
+                {
+                    installStarted = false;   // the guard stopped the script before it changed anything
+                    var why = doc.RootElement.GetProperty("error").GetString();
+                    Reports.Audit(host, "Identity mismatch", why, failed: true);
+                    throw new Exception(why);
+                }
             }
             catch (JsonException) { }
             return output;
@@ -179,22 +188,33 @@ static partial class RemoteJobs
         }
     }
 
-    // Verifies the PC that actually answered matches the requested hostname (and domain for FQDN) before any script runs
-    static string IdentityGuard(string host, string job, string taskName)
+    static string SavedUuid(string host)
     {
-        if (IPAddress.TryParse(host, out _)) return "";
+        var rows = Database.Sql("SELECT IFNULL(uuid,'') FROM devices WHERE name=@p0", host).Rows;
+        return rows.Count == 0 ? "" : rows[0][0].ToString().Trim();
+    }
+
+    // Verifies the PC that actually answered before the job script runs: hostname (and domain for FQDN),
+    // and the hardware UUID recorded by an earlier scan. An IP address can only be checked by the UUID.
+    static string IdentityGuard(string host, string job, string taskName, string savedUuid)
+    {
+        bool isIp = IPAddress.TryParse(host, out _);
+        if (isIp && savedUuid == "") return "";
         var dot = host.IndexOf('.');
-        var shortName = (dot > 0 ? host[..dot] : host).Replace("'", "''");
-        var expectedDomain = (dot > 0 ? host[(dot + 1)..] : "").Replace("'", "''");
-        return $$"""
+        var shortName = isIp ? "" : (dot > 0 ? host[..dot] : host).Replace("'", "''");
+        var expectedDomain = (isIp || dot <= 0 ? "" : host[(dot + 1)..]).Replace("'", "''");
+        return CommonScript + "\n" + $$"""
             $__pkExpected = '{{shortName}}'
             $__pkDomain = '{{expectedDomain}}'
+            $__pkUuid = '{{savedUuid.Replace("'", "''")}}'
             $__pkActual = "$env:COMPUTERNAME"
             $__pkActualDomain = ''
             try { $__pkActualDomain = "$((Get-WmiObject Win32_ComputerSystem).Domain)" } catch { }
-            $__pkMismatch = ($__pkActual -ne $__pkExpected) -or ($__pkDomain -ne '' -and $__pkActualDomain -ne '' -and $__pkActualDomain -ne $__pkDomain)
+            $__pkMismatch = $__pkExpected -ne '' -and (($__pkActual -ne $__pkExpected) -or ($__pkDomain -ne '' -and $__pkActualDomain -ne '' -and $__pkActualDomain -ne $__pkDomain))
+            if ($__pkUuid -ne '' -and (Get-HardwareId) -ne $__pkUuid) { $__pkMismatch = $true }
             if ($__pkMismatch) {
-              $__pkMsg = "Identity mismatch: expected '{{host.Replace("'", "''")}}', but '$__pkActual$(if ($__pkActualDomain) { ".$__pkActualDomain" })' answered (stale DNS or wrong IP). Job refused."
+              $__pkMsg = "Identity mismatch: '$__pkActual$(if ($__pkActualDomain) { ".$__pkActualDomain" })' answered for '{{host.Replace("'", "''")}}', and its name or hardware UUID does not match (stale DNS, changed IP or replaced PC). Job refused. If the PC was replaced on purpose, remove and re-add the device."
+              Remove-Item (Join-Path (Split-Path $PSScriptRoot -Parent) 'install'), (Join-Path (Split-Path $PSScriptRoot -Parent) 'wsusscn2.cab') -Recurse -Force -ErrorAction SilentlyContinue
               ConvertTo-Json -InputObject @{ ok = $false; identityMismatch = $true; error = $__pkMsg; computerName = $__pkActual; domain = $__pkActualDomain } | Set-Content "$PSScriptRoot\{{job}}.tmp" -Encoding UTF8
               Move-Item "$PSScriptRoot\{{job}}.tmp" "$PSScriptRoot\{{job}}.json" -Force
               schtasks.exe /delete /tn {{taskName}} /f 2>&1 | Out-Null
