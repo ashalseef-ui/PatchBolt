@@ -2,6 +2,8 @@
 partial class MainForm
 {
     static readonly TimeSpan WakeLimit = TimeSpan.FromMinutes(3);
+    // Keep probes and wake waiters bounded on large device lists without adding deployment delays.
+    internal const int MaxWakeConcurrency = 64;
 
     // Checks before a remote job. Devices left asleep go on to the job and report their own error.
     async Task OfferWake(List<string> names, string task, CancellationToken ct, string mode = "ask")
@@ -27,26 +29,35 @@ partial class MainForm
 
     async Task<List<string>> Unreachable(List<string> names, CancellationToken ct)
     {
-        var results = await Task.Run(() => Task.WhenAll(names.Select(async n => (Name: n, Up: await WakeOnLan.Reachable(n, ct)))), ct);
+        var results = new System.Collections.Concurrent.ConcurrentBag<(string Name, bool Up)>();
+        await Parallel.ForEachAsync(names, new ParallelOptions
+        {
+            MaxDegreeOfParallelism = MaxWakeConcurrency,
+            CancellationToken = ct
+        }, async (n, token) => results.Add((n, await WakeOnLan.Reachable(n, token))));
         return results.Where(r => !r.Up).Select(r => r.Name).ToList();
     }
 
     async Task Wake(List<string> names, string task, CancellationToken ct)
     {
         state.Text = "Waking devices...";
-        await Task.WhenAll(names.Select(async n =>
+        await Parallel.ForEachAsync(names, new ParallelOptions
+        {
+            MaxDegreeOfParallelism = MaxWakeConcurrency,
+            CancellationToken = ct
+        }, async (n, token) =>
         {
             Track(n, task, "Waking", "Wake-on-LAN sent, waiting for the PC");
             try
             {
-                if (Session.LoggedIn && await Task.Run(() => RemoteJobs.RelayWake(n, ct), ct) is { } helper)
+                if (Session.LoggedIn && await Task.Run(() => RemoteJobs.RelayWake(n, token), ct) is { } helper)
                     Say(n, "Wake signal also sent by " + helper + " on the same subnet");
-                bool up = await Task.Run(() => WakeOnLan.WakeAndWait(n, WakeLimit, ct), ct);
+                bool up = await Task.Run(() => WakeOnLan.WakeAndWait(n, WakeLimit, token), ct);
                 Track(n, task, up ? "Waiting" : "Failed", up ? "Awake" : "Did not wake up");
                 Say(n, up ? "Awake" : "Did not wake up. Check Wake on LAN in its BIOS, use a network cable, and keep one scanned PC on in its subnet to relay the signal", !up);
             }
             catch (Exception ex) when (ex is not OperationCanceledException) { Track(n, task, "Failed", ex.Message); Say(n, ex.Message, true); }
-        }));
+        });
     }
 
     // The Wake button
