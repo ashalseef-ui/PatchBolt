@@ -6,18 +6,12 @@ static partial class RemoteJobs
     public static async Task<JobResult> Cleanup(string host, CancellationToken ct)
     {
         if (!await WakeOnLan.Reachable(host, ct)) throw new TimeoutException("The PC is not reachable. Cleanup is still pending");
-        var share = $@"\\{host}\ADMIN$";
-        int rc = WNetAddConnection2(new NetResource { Remote = share }, Session.User == "" ? null : Session.Pass, Session.User == "" ? null : Session.User, 0);
-        if (rc == 1219) throw new Exception($"Windows already has a connection to {host} with different credentials. Close it (net use /delete) and try again.");
-        if (rc != 0) throw new Win32Exception(rc);
+        var (share, ts) = ConnectRemote(host);
         FileStream held = null;
         try
         {
             var folder = Path.Combine(share, "PatchBolt");
             if (Directory.Exists(folder)) held = LockPc(folder);
-            dynamic ts = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
-            if (Session.User == "") ts.Connect(host);
-            else { var p = Session.User.Split('\\'); ts.Connect(host, p[^1], p.Length > 1 ? p[0] : "", Session.Pass); }
             dynamic root = ts.GetFolder("\\");
             var ours = new List<string>();
             foreach (dynamic t in root.GetTasks(1))
@@ -38,16 +32,10 @@ static partial class RemoteJobs
     public static async Task<JobResult> ForceStop(string host, CancellationToken ct)
     {
         if (!await WakeOnLan.Reachable(host, ct)) throw new TimeoutException("The PC is not reachable.");
-        var share = $@"\\{host}\ADMIN$";
-        int rc = WNetAddConnection2(new NetResource { Remote = share }, Session.User == "" ? null : Session.Pass, Session.User == "" ? null : Session.User, 0);
-        if (rc == 1219) throw new Exception($"Windows already has a connection to {host} with different credentials. Close it (net use /delete) and try again.");
-        if (rc != 0) throw new Win32Exception(rc);
+        var (share, ts) = ConnectRemote(host);
         FileStream held = null;
         try
         {
-            dynamic ts = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
-            if (Session.User == "") ts.Connect(host);
-            else { var p = Session.User.Split('\\'); ts.Connect(host, p[^1], p.Length > 1 ? p[0] : "", Session.Pass); }
             dynamic root = ts.GetFolder("\\");
             int stopped = 0;
             var ours = new List<dynamic>();
