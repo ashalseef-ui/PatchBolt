@@ -165,6 +165,8 @@ public class LogicTests
     [InlineData("Servicing Stack Update (KB5000001)", "Servicing Stack")]
     [InlineData("Windows 11, version 24H2 x64", "Feature Upgrade")]
     [InlineData("2026-10 Cumulative Update for .NET Framework (KB5127690)", ".NET")]
+    [InlineData("2026-10 Cumulative Update for .NET Framework 3.5 and 4.8.1 for Windows 11, version 24H2 (KB5127690)", ".NET")]
+    [InlineData("2026-10 Cumulative Update for Windows 11, version 24H2 for x64-based Systems (KB5127648)", "Security / Cumulative")]
     [InlineData("Security Intelligence Update for Microsoft Defender Antivirus (KB2267602)", "Defender / MSRT")]
     public void UpdateCategories(string title, string expected) => Assert.Equal(expected, UpdateCategory.Of(title));
 }
