@@ -12,10 +12,10 @@ static class JobRunner
         Func<string, CancellationToken, Task<JobResult>> job, Func<Task> prepare, bool setsStatus, bool abandon, FailureBrake brake)
     {
         var results = new System.Collections.Concurrent.ConcurrentDictionary<string, JobResult>(StringComparer.OrdinalIgnoreCase);
-        foreach (var n in names) { ui.Track(n, task, "Waiting"); Database.Sql("INSERT INTO jobs VALUES(@p0,@p1,'','')", task, n); }
         try
         {
-        await prepare();
+            foreach (var n in names) { ui.Track(n, task, "Waiting"); Database.Sql("INSERT INTO jobs VALUES(@p0,@p1,'','')", task, n); }
+            await prepare();
         void Braked() => ui.Say("", $"Installs failed on {brake.Limit} PCs, so no more PCs will be started. PCs already running will finish", true);
         await Parallel.ForEachAsync(names, new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = ct }, async (n, token) =>
         {
