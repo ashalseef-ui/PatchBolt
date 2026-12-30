@@ -1,13 +1,6 @@
 ﻿$ErrorActionPreference = 'Stop'
 $d = $PSScriptRoot
 $inst = Join-Path (Split-Path $d -Parent) 'install'
-function Write-KitLog($m) {
-  try {
-    $f = "$d\patchbolt.log"
-    if ((Test-Path $f) -and (Get-Item $f).Length -gt 1MB) { Move-Item $f "$f.1" -Force }
-    Add-Content $f "$(Get-Date -Format s)`tdeploy`t$m"
-  } catch { }
-}
 Write-KitLog 'started'
 $log = @(); $results = @(); $reboot = $false; $scheduled = $false; $failed = $false
 # Runs one installer and reports what is running on the PC until it ends. It is never killed half way.
