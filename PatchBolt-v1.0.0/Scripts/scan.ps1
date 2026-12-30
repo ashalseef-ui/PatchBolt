@@ -1,12 +1,5 @@
 $ErrorActionPreference = 'Stop'
 $d = $PSScriptRoot
-function Write-KitLog($m) {
-  try {
-    $f = "$d\patchbolt.log"
-    if ((Test-Path $f) -and (Get-Item $f).Length -gt 1MB) { Move-Item $f "$f.1" -Force }
-    Add-Content $f "$(Get-Date -Format s)`tscan`t$m"
-  } catch { }
-}
 Write-KitLog 'started'
 # Network cards, so this PC can be woken later (Wake-on-LAN) and subnet/IP shown
 $macs = @(); $broadcasts = @(); $ips = @(); $subnets = @()
@@ -60,9 +53,7 @@ try {
   $win = Get-WmiObject Win32_OperatingSystem
   $o = @{ ok = $true; os = $win.Caption; build = "$($win.BuildNumber)"; updates = $list }
 } catch { $o = @{ ok = $false; error = "$_" }; Write-KitLog "failed: $_" }
-$o.pending = [bool]((Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or
-  (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or
-  (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\JoinDomain'))
+$o.pending = Test-RebootPending
 $o.mac = @($macs) -join ','
 $o.broadcast = @($broadcasts | Select-Object -Unique) -join ','
 $o.ip = @($ips | Select-Object -Unique) -join ', '
