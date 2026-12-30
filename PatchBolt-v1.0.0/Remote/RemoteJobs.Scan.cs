@@ -98,8 +98,8 @@ static partial class RemoteJobs
                 Exec("UPDATE outcome SET checked=@p2 WHERE device=@p0 AND title=@p1", host, r["title"], missing ? OutcomeStore.Missing : OutcomeStore.Verified);
             }
         bool Broke(DataRow r) => (string)r["install"] == OutcomeStore.InstallFailed;
-        var status = pending ? (requested.Any(Broke) ? "Failed, reboot pending" : "Reboot pending")
-            : left.Any(Broke) ? "Failed" : left.Count > 0 ? "Incomplete" : ups.Count == 0 ? "Compliant" : "Missing patches";
+        var status = pending ? (requested.Any(Broke) ? DeviceStatus.FailedRebootPending : DeviceStatus.RebootPending)
+            : left.Any(Broke) ? DeviceStatus.Failed : left.Count > 0 ? DeviceStatus.Incomplete : ups.Count == 0 ? DeviceStatus.Compliant : DeviceStatus.MissingPatches;
         var note = left.Count > 0 ? $"{left.Count} requested update(s) still missing. See Messages" : staleCabNote;
         var eol = OsLifecycle.Check(os, build, DateTime.UtcNow) ?? "";
         if (eol != "") Logger.Log(host, eol, "WARN");
