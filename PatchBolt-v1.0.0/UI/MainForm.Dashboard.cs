@@ -18,17 +18,4 @@ partial class MainForm
         devicePage.Visible = true;
         nextRow.Visible = !banner.Visible;
     }
-
-    // Show named devices, selected and ready for an action
-    void ShowDevices(List<string> names)
-    {
-        ShowPage(false);
-        ClearFilters();
-        if (devices.DataSource is DataTable list) FilterDevices(list);
-        loading = true;
-        devices.ClearSelection();
-        Reselect(names.ToHashSet(StringComparer.OrdinalIgnoreCase));
-        loading = false;
-        RefreshSelection();
-    }
 }
