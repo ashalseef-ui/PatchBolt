@@ -10,9 +10,10 @@ Write-KitLog 'started'
 try {
   $pending = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or
              (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or
-             (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\JoinDomain') -or
-             [bool]((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations)
-  $o = @{ ok = $true; pending = [bool]$pending }
+             (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\JoinDomain')
+  $lastBoot = ''
+  try { $lastBoot = (Get-WmiObject Win32_OperatingSystem).LastBootUpTime } catch { }
+  $o = @{ ok = $true; pending = [bool]$pending; lastBoot = "$lastBoot" }
 } catch { $o = @{ ok = $false; error = "$_" }; Write-KitLog "failed: $_" }
 Write-KitLog "finished, ok=$($o.ok), pending=$($o.pending)"
 ConvertTo-Json -InputObject $o | Set-Content "$d\reboot.tmp" -Encoding UTF8
