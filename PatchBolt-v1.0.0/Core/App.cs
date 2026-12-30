@@ -34,7 +34,7 @@ static partial class App
         if (Warning != "") Logger.Log("", Warning, "ERROR");
         Logger.Log("", "Repository: " + Repository.Repo);
         Database.Sql("CREATE TABLE IF NOT EXISTS devices(name TEXT PRIMARY KEY COLLATE NOCASE, os TEXT, status TEXT, lastscan TEXT, note TEXT)");
-        foreach (var column in new[] { "mac", "broadcast", "grp", "ou", "subnet", "role", "build", "location", "adgroups", "memberof", "uuid", "adguid", "ip", "loggeduser" })   // Wake-on-LAN, groups, AD, network and identity details
+        foreach (var column in new[] { "mac", "broadcast", "grp", "ou", "subnet", "role", "build", "location", "adgroups", "memberof", "uuid", "adguid", "ip", "loggeduser", "eol" })   // Wake-on-LAN, groups, AD, network, identity and EOL details
             try { Database.Sql($"ALTER TABLE devices ADD COLUMN {column} TEXT"); } catch (SqliteException) { }  // already there
         Database.Sql("CREATE TABLE IF NOT EXISTS patches(device TEXT COLLATE NOCASE, kb TEXT, title TEXT, severity TEXT, urls TEXT)");
         try { Database.Sql("ALTER TABLE patches ADD COLUMN size INTEGER"); } catch (SqliteException) { }  // already there
