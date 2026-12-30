@@ -13,6 +13,8 @@ static class JobRunner
     {
         var results = new System.Collections.Concurrent.ConcurrentDictionary<string, JobResult>(StringComparer.OrdinalIgnoreCase);
         foreach (var n in names) { ui.Track(n, task, "Waiting"); Database.Sql("INSERT INTO jobs VALUES(@p0,@p1,'','')", task, n); }
+        try
+        {
         await prepare();
         void Braked() => ui.Say("", $"Installs failed on {brake.Limit} PCs, so no more PCs will be started. PCs already running will finish", true);
         await Parallel.ForEachAsync(names, new ParallelOptions { MaxDegreeOfParallelism = parallel, CancellationToken = ct }, async (n, token) =>
@@ -36,6 +38,7 @@ static class JobRunner
                 {
                     var run = Task.Run(() => job(n, token));
                     result = await (abandon ? run.WaitAsync(token) : run);   // Stop returns at once, even while connecting
+                    result ??= JobResult.Incomplete("Job ended without a result.");
                     // only installs that ran and failed count; a PC that is off or unreachable does not
                     if (result.State == JobState.Failed && brake?.Record() == true) Braked();
                 }
@@ -82,6 +85,12 @@ static class JobRunner
             ui.Say(n, result.Text, !cancelled && result.State != JobState.Done);
             Database.Sql("DELETE FROM jobs WHERE task=@p0 AND device=@p1", task, n);
         });
+        }
+        finally
+        {
+            // Remove queued rows too when prepare or cancellation prevents a device delegate from starting.
+            Database.Sql("DELETE FROM jobs WHERE task=@p0", task);
+        }
         return results;
     }
 
