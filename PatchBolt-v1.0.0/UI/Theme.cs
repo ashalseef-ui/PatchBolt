@@ -154,10 +154,10 @@ static class Theme
     // Colours of a machined status tag, or null for a cell drawn as normal text
     static (Color Fore, Color Back, Color Border)? Badge(string column, string v) => column switch
     {
-        "status" => v is "Compliant" or "Done" ? (Good, GoodSoft, Hex(0x1A5233))
-            : v is "Failed" or "Failed, reboot pending" ? (Bad, BadSoft, Hex(0x632227))
+        "status" => v is DeviceStatus.Compliant or "Done" ? (Good, GoodSoft, Hex(0x1A5233))
+            : v is DeviceStatus.Failed or DeviceStatus.FailedRebootPending ? (Bad, BadSoft, Hex(0x632227))
             : v is "Running" or "Waking" ? (Info, InfoSoft, Hex(0x1B4D6B))
-            : v is "Missing patches" or "Incomplete" or "Reboot pending" or "Deployed, rescan" or "Restart needed" or "Waiting to verify" ? (Warn, WarnSoft, Hex(0x5C4315))
+            : v is DeviceStatus.MissingPatches or DeviceStatus.Incomplete or DeviceStatus.RebootPending or DeviceStatus.DeployedRescan or "Restart needed" or "Waiting to verify" ? (Warn, WarnSoft, Hex(0x5C4315))
             : (Muted, NeutralSoft, Line),
         "severity" => v == "Critical" ? (Bad, BadSoft, Hex(0x632227))
             : v == "Important" ? (High, HighSoft, Hex(0x613214))
