@@ -20,6 +20,41 @@ try {
     }
   }
 } catch { Write-KitLog "network cards not read: $_" }
+
+# Read-only policy snapshot. Never changes GPO, registry, services, or update settings.
+function Get-UpdatePolicy {
+  $wuPath = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+  $auPath = Join-Path $wuPath 'AU'
+  $wu = Get-ItemProperty -LiteralPath $wuPath -ErrorAction SilentlyContinue
+  $au = Get-ItemProperty -LiteralPath $auPath -ErrorAction SilentlyContinue
+  $svc = Get-CimInstance Win32_Service -Filter "Name='wuauserv'" -ErrorAction Stop
+  $start = $null
+  try { $start = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\wuauserv' -ErrorAction Stop).Start } catch { }
+  $admin = $false
+  try {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+    $admin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+  } catch { }
+  $useWsus = ($null -ne $au.UseWUServer -and [int]$au.UseWUServer -eq 1)
+  $blocked = (($null -ne $wu.DisableWindowsUpdateAccess -and [int]$wu.DisableWindowsUpdateAccess -eq 1) -or
+    ($null -ne $au.NoAutoUpdate -and [int]$au.NoAutoUpdate -eq 1) -or $start -eq 4)
+  $status = if ($blocked) { 'Restricted' } elseif ($useWsus) { 'Managed source configured' } else { 'Unknown / no explicit restriction detected' }
+  return @{
+    status = $status
+    policyKeyPresent = ($null -ne $wu -or $null -ne $au)
+    useWsus = $useWsus
+    wsusServer = if ($useWsus) { [string]$wu.WUServer } else { '' }
+    disableWindowsUpdateAccess = if ($null -ne $wu.DisableWindowsUpdateAccess) { [int]$wu.DisableWindowsUpdateAccess } else { $null }
+    noAutoUpdate = if ($null -ne $au.NoAutoUpdate) { [int]$au.NoAutoUpdate } else { $null }
+    serviceState = [string]$svc.State
+    serviceStartMode = [string]$svc.StartMode
+    serviceStartValue = $start
+    runningAsAdministrator = $admin
+    assessedAtUtc = [DateTime]::UtcNow.ToString('o')
+    note = 'Read-only indicators only. Effective GPO, update-source reachability, and permission to install a specific update are not proven by this snapshot.'
+  }
+}
 function Find-Updates {
   $session = New-Object -ComObject Microsoft.Update.Session
   $q = $session.CreateUpdateSearcher()
@@ -37,22 +72,28 @@ function Find-Updates {
       Remove-Item $cab -Force -ErrorAction SilentlyContinue
     }
   } else {
-    $q.ServerSelection = 2   # Windows Update online
+    # ssDefault (0) honors the endpoint's configured/default update service.
+    # Do not force public Windows Update or override domain/WSUS policy.
+    $q.ServerSelection = 0
     $r = $q.Search("IsInstalled=0 and IsHidden=0 and Type='Software'")
   }
   if ($r.ResultCode -ne 2) { throw "Search incomplete, result code $($r.ResultCode)" }
   return $r
 }
 try {
-  Start-Service wuauserv -ErrorAction SilentlyContinue
+  $policy = Get-UpdatePolicy
+  Write-KitLog ("update policy: " + (ConvertTo-Json -InputObject $policy -Compress -Depth 4))
   try { $r = Find-Updates } catch { Write-KitLog "retrying search: $_"; Start-Sleep 30; $r = Find-Updates }
   $list = @(foreach ($u in $r.Updates) {
     @{ kb = (@($u.KBArticleIDs) | ForEach-Object { "KB$_" }) -join ','; title = $u.Title
        severity = "$($u.MsrcSeverity)" }
   })
   $win = Get-WmiObject Win32_OperatingSystem
-  $o = @{ ok = $true; os = $win.Caption; build = "$($win.BuildNumber)"; updates = $list }
-} catch { $o = @{ ok = $false; error = "$_" }; Write-KitLog "failed: $_" }
+  $o = @{ ok = $true; os = $win.Caption; build = "$($win.BuildNumber)"; updates = $list; updatePolicy = $policy }
+} catch {
+  $o = @{ ok = $false; error = "$_"; updatePolicy = $policy }
+  Write-KitLog "failed: $_"
+}
 $o.pending = Test-RebootPending
 $o.mac = @($macs) -join ','
 $o.broadcast = @($broadcasts | Select-Object -Unique) -join ','
