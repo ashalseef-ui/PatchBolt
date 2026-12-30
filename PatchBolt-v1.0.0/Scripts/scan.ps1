@@ -41,6 +41,7 @@ function Find-Updates {
       $r = $q.Search("IsInstalled=0 and Type='Software'")
     } finally {
       try { $mgr.RemoveService($svc.ServiceID) } catch { }
+      Remove-Item $cab -Force -ErrorAction SilentlyContinue
     }
   } else {
     $q.ServerSelection = 2   # Windows Update online
@@ -61,8 +62,7 @@ try {
 } catch { $o = @{ ok = $false; error = "$_" }; Write-KitLog "failed: $_" }
 $o.pending = [bool]((Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or
   (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or
-  (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\JoinDomain') -or
-  ((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue).PendingFileRenameOperations))
+  (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\JoinDomain'))
 $o.mac = @($macs) -join ','
 $o.broadcast = @($broadcasts | Select-Object -Unique) -join ','
 $o.ip = @($ips | Select-Object -Unique) -join ', '
