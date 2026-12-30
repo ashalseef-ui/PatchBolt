@@ -314,34 +314,6 @@ partial class MainForm
     }
 
     async Task RestartPcs(CancellationToken ct)
-    {
-        var names = Selected();
-        if (names.Count == 0) { Say("", "Select devices first"); return; }
-        var waiting = devices.SelectedRows.Cast<DataGridViewRow>().Where(r => Cell(r, "status") is "Reboot pending" or "Failed, reboot pending")
-            .Select(r => Cell(r, "name")).ToList();
-        var only = "";
-        if (waiting.Count > 0 && waiting.Count < names.Count)
-        {
-            only = $"Only the {waiting.Count} waiting for a restart will be restarted. The other {names.Count - waiting.Count} selected PC(s) are left alone.\n\n";
-            names = waiting;
-        }
-        if (!Dialogs.Ask(this, "Restart PCs", $"{only}Restart {names.Count} PC(s) in 60 seconds?\nUnsaved work on them will be lost. Stop task cancels the restart during the countdown.\n\n{string.Join("\n", names.Take(10))}{(names.Count > 10 ? $"\nand {names.Count - 10} more" : "")}", "Restart", "Cancel", danger: true, defaultNo: true)) return;
-        await AsConfirmed("restart", names, async () =>
-        {
-            var results = await Each(names, "Restart", 16, ct, (n, t) => PcJobs.Restart(n, 60, t), abandon: false);
-            var restarted = results.Where(r => r.Value.RestartStarted).Select(r => r.Key).ToList();
-            await Verify(restarted, ct);
-            SayResult(restarted.Where(n => OutcomeStore.Outcomes(n).Rows.Count > 0).ToList());
-        });
-    }
-
-    {
-        var names = Selected();
-        if (names.Count == 0) { Say("", "Select devices first"); return; }
-        if (!Dialogs.Ask(this, "Enable Wake-on-LAN", $"Change settings on {names.Count} PC(s) so they can be woken?\nFast Startup is turned off and wake is enabled on wired network cards.", "Enable", "Cancel")) return;
-        await AsConfirmed("enable wake", names, () => Each(names, "Enable wake", 8, ct, (n, t) => Reports.Audited(n, "Enable Wake-on-LAN", async () => JobResult.Done(await RemoteJobs.EnableWake(n, t)))));
-    }
-
     // Fresh login, used for this job only
     async Task<bool> AsConfirmed(string action, List<string> names, Func<Task> job, (string User, string Pass)? given = null)
     {
