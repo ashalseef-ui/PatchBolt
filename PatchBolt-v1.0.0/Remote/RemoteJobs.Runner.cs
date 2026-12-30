@@ -206,8 +206,11 @@ static partial class RemoteJobs
         {
             if (clean && held != null)
             {
-                if (RemoveCompletedOwnedTasks(ts)) await CollectAndClean(host, baseDir, dir, held);
-                else { Logger.Log(host, "PatchBolt-owned scheduled task remains; remote files retained for verified cleanup", "WARN"); held.Dispose(); }
+                bool tasksGone = false;
+                try { tasksGone = RemoveCompletedOwnedTasks(ts); }
+                catch (Exception ex) { Logger.LogError(host, "Could not verify removal of PatchBolt-owned scheduled tasks; remote files retained", ex); }
+                if (tasksGone) await CollectAndClean(host, baseDir, dir, held);
+                else { Logger.Log(host, "PatchBolt-owned scheduled task remains or could not be verified; remote files retained for cleanup", "WARN"); held.Dispose(); }
             }
             else held?.Dispose();
             WNetCancelConnection2(share, 0, false);
