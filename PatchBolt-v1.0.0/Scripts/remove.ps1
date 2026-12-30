@@ -1,12 +1,5 @@
 $ErrorActionPreference = 'Stop'
 $d = $PSScriptRoot
-function Write-KitLog($m) {
-  try {
-    $f = "$d\patchbolt.log"
-    if ((Test-Path $f) -and (Get-Item $f).Length -gt 1MB) { Move-Item $f "$f.1" -Force }
-    Add-Content $f "$(Get-Date -Format s)`tremove`t$m"
-  } catch { }
-}
 Write-KitLog 'started'
 try {
   if ((Get-WmiObject Win32_OperatingSystem).ProductType -ne 1 -and -not (Test-Path "$d\allow-server.flag")) { throw 'This PC is a server. Scan it, then confirm SERVERS to change it' }
