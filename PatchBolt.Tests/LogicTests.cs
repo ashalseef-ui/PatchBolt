@@ -128,4 +128,27 @@ public class LogicTests
         Assert.False(Pilot.Passed(JobResult.Done("x"), new string[0]));
         Assert.False(Pilot.Passed(null, verified));
     }
+
+    [Theory]
+    [InlineData("Windows 11 Pro", "26100", 2026, 12, true)]
+    [InlineData("Windows 11 Enterprise", "26100", 2026, 12, false)]
+    [InlineData("Windows 11 Pro", "22621", 2026, 12, true)]
+    [InlineData("Windows Server 2012 R2 Standard", "9600", 2026, 12, true)]
+    [InlineData("Windows Server 2016 Standard", "14393", 2026, 12, false)]
+    [InlineData("Windows Server 2016 Standard", "14393", 2027, 2, true)]
+    [InlineData("Windows Server 2022 Standard", "20348", 2026, 12, false)]
+    public void LifecycleDates(string os, string build, int year, int month, bool eol)
+    {
+        var result = OsLifecycle.Check(os, build, new DateTime(year, month, 1));
+        Assert.Equal(eol, result != null);
+    }
+
+    [Fact]
+    public void UnreachableExceptionsAreNotFailed()
+    {
+        Assert.True(JobRunner.IsUnreachable(new TimeoutException()));
+        Assert.True(JobRunner.IsUnreachable(new System.Net.Sockets.SocketException()));
+        Assert.True(JobRunner.IsUnreachable(new System.ComponentModel.Win32Exception(53)));
+        Assert.False(JobRunner.IsUnreachable(new System.ComponentModel.Win32Exception(5)));
+    }
 }
