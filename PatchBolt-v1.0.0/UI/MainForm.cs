@@ -61,7 +61,6 @@ partial class MainForm : Form
         BuildGroupMenu(more);
         Line();
         setMac = Item("Set MAC address...", SetMac);
-        wakeSetup = Item("Enable wake on selected PCs...", async () => await Step("Enabling wake", EnableWake));
         msi = Item("Install MSI...", async () => await Step("Installing MSI", InstallMsi));
         Item("Clean up leftovers", CleanNow);
         Line();
