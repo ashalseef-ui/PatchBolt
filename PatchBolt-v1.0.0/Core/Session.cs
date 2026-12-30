@@ -1,6 +1,6 @@
 static partial class Session
 {
-    public static string User = "", Pass = "";   // memory only, never saved
+    public static string User = "", Pass = "";   // kept in memory; saved encrypted with Windows DPAPI only when "Keep me logged in" is ticked
     public static bool LoggedIn;
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool LogonUser(string user, string domain, string pass, int type, int provider, out IntPtr token);
