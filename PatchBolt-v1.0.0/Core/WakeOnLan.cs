@@ -39,7 +39,7 @@ static partial class WakeOnLan
     // Stores what the scan script reported; an empty answer keeps what is already saved
     internal static void SaveNetwork(string host, JsonElement o)
     {
-        string Text(string key) => o.TryGetProperty(key, out var v) ? v.GetString() ?? "" : "";
+        string Text(string key) => o.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
         var macs = ParseMacs(Text("mac"));
         if (macs.Length == 0) { Logger.Log(host, "Scan reported no network card address"); return; }
         var existing = WakeInfo(host).Broadcasts;
