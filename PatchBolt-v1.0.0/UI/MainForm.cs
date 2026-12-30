@@ -64,7 +64,6 @@ partial class MainForm : Form
         wakeSetup = Item("Enable wake on selected PCs...", async () => await Step("Enabling wake", EnableWake));
         msi = Item("Install MSI...", async () => await Step("Installing MSI", InstallMsi));
         Item("Clean up leftovers", CleanNow);
-        Item("Find subnets", async () => await Run("Finding subnets", FindSubnets)).Visible = false;
         Line();
         export = Item("Export CSV", ExportCsv); Item("Compliance report", SaveCompliance); audit = Item("Audit log", OpenAudit);
         Item("Open log", OpenLog);
