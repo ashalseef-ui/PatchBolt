@@ -10,3 +10,11 @@ function Test-RebootPending {
     (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or
     (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\JoinDomain'))
 }
+function Get-HardwareId {
+  $id = ''
+  try { $id = "$((Get-WmiObject Win32_ComputerSystemProduct).UUID)" } catch { }
+  if (-not $id -or $id -match '^F+$|^0+$|^03000200-0400-0500-0006-000700080009$') {
+    try { $id = "$((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography' -ErrorAction SilentlyContinue).MachineGuid)" } catch { }
+  }
+  $id
+}

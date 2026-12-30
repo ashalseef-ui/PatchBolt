@@ -103,11 +103,11 @@ try {
         }
         else {
           $why = @{
-            '-2147023293' = 'fatal error (0x80070643) — check Recovery partition space or run DISM /RestoreHealth'
-            '-2146498270' = 'update failed (0x800f0922) — check disk/System Reserved space, VPN, or pending reboot'
-            '-2146498529' = 'missing source files (0x800f081f) — component store corrupted, run DISM /RestoreHealth'
-            '-2146498168' = 'component store corrupted (0x800f0988) — run DISM /RestoreHealth and sfc /scannow'
-            '-2147024894' = 'file not found (0x80070002) — reset SoftwareDistribution/catroot2'
+            '-2147023293' = 'fatal error (0x80070643) - check Recovery partition space or run DISM /RestoreHealth'
+            '-2146498270' = 'update failed (0x800f0922) - check disk/System Reserved space, VPN, or pending reboot'
+            '-2146498529' = 'missing source files (0x800f081f) - component store corrupted, run DISM /RestoreHealth'
+            '-2146498168' = 'component store corrupted (0x800f0988) - run DISM /RestoreHealth and sfc /scannow'
+            '-2147024894' = 'file not found (0x80070002) - reset SoftwareDistribution/catroot2'
             '-2147024891' = 'access denied (0x80070005)'
             '-2147024809' = 'invalid parameter (0x80070057)'
             '-2147024784' = 'not enough disk space on the PC (0x80070070)'

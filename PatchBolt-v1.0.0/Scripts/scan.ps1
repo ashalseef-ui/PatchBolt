@@ -58,10 +58,7 @@ $o.mac = @($macs) -join ','
 $o.broadcast = @($broadcasts | Select-Object -Unique) -join ','
 $o.ip = @($ips | Select-Object -Unique) -join ', '
 $o.subnet = @($subnets | Select-Object -Unique) -join ', '
-try { $o.uuid = "$((Get-WmiObject Win32_ComputerSystemProduct).UUID)" } catch { $o.uuid = '' }
-if (-not $o.uuid -or $o.uuid -match '^F+$|^0+$|^03000200-0400-0500-0006-000700080009$') {
-  try { $o.uuid = "$((Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Cryptography' -ErrorAction SilentlyContinue).MachineGuid)" } catch { }
-}
+$o.uuid = Get-HardwareId
 try { $o.loggeduser = "$((Get-WmiObject Win32_ComputerSystem).UserName)" } catch { $o.loggeduser = '' }
 $o.computerName = "$env:COMPUTERNAME"
 try { $o.domain = "$((Get-WmiObject Win32_ComputerSystem).Domain)" } catch { $o.domain = '' }

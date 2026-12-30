@@ -36,27 +36,42 @@ static partial class RemoteJobs
         FileStream held = null;
         try
         {
+            // Take the lock before touching anything: if another console holds it, this throws and nothing is changed
+            var folder = Path.Combine(share, "PatchBolt");
+            if (Directory.Exists(folder)) held = LockPc(folder);
             dynamic root = ts.GetFolder("\\");
-            int stopped = 0;
+            int stopped = 0, removed = 0;
             var ours = new List<dynamic>();
+            var problems = new List<string>();
             foreach (dynamic t in root.GetTasks(1))
                 if (((string)t.Name).StartsWith("PatchBolt") || ((string)t.Name).StartsWith("PatchKit"))
                     ours.Add(t);
             foreach (var t in ours)
             {
-                try { if ((int)t.State == 4) { t.Stop(0); stopped++; } } catch { }
-                try { root.DeleteTask((string)t.Name, 0); } catch { }
+                try
+                {
+                    if ((int)t.State == 4) { t.Stop(0); stopped++; }
+                    root.DeleteTask((string)t.Name, 0); removed++;
+                }
+                catch (Exception ex) { Logger.LogError(host, "Could not stop or delete a task", ex); problems.Add(ex.Message); }
             }
-            var folder = Path.Combine(share, "PatchBolt");
-            if (Directory.Exists(folder))
+            if (problems.Count > 0)
             {
-                try { held = LockPc(folder); } catch { }
+                Reports.Audit(host, "Force stop job", $"Failed: {problems.Count} task(s) not stopped or removed", failed: true);
+                return JobResult.Failed($"FAILED to stop or delete {problems.Count} task(s), so no files were removed: {string.Join("; ", problems)}");
+            }
+            bool clean = true;
+            if (held != null)
+            {
+                Database.Sql("INSERT OR IGNORE INTO cleanup VALUES(@p0)", host);
                 var mine = held; held = null;
-                await CollectAndClean(host, folder, null, mine);
+                clean = await CollectAndClean(host, folder, null, mine);
             }
             else Database.Sql("DELETE FROM cleanup WHERE device=@p0", host);
-            Reports.Audit(host, "Force stop job", $"Stopped {stopped} running task(s), removed {ours.Count}");
-            return JobResult.Done($"Force stopped {stopped} running task(s) and removed {ours.Count} task(s). Check the PC and run Verify and rescan.");
+            var summary = $"Stopped {stopped} running task(s), removed {removed} task(s)";
+            Reports.Audit(host, "Force stop job", clean ? summary : summary + ", files not removed", failed: !clean);
+            if (!clean) return JobResult.Incomplete($"{summary}, but some files could not be removed. Cleanup is still pending.");
+            return JobResult.Done($"{summary}. Check the PC and run Verify and rescan.");
         }
         finally { held?.Dispose(); WNetCancelConnection2(share, 0, false); }
     }
