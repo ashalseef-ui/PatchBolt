@@ -36,6 +36,32 @@ static partial class RemoteJobs
         }
     }
 
+    const string PatchBoltTaskFolderName = "PatchBolt";
+    const string PatchBoltTaskOwnershipMarker = "PatchBolt managed remote job v1";
+
+    // Only tasks in this folder with our exact registration marker and generated name are PatchBolt-owned.
+    // Legacy root-level PatchBolt/PatchKit-looking tasks are deliberately never modified.
+    static dynamic GetPatchBoltTaskFolder(dynamic service, bool create)
+    {
+        dynamic root = service.GetFolder("\\\\");
+        foreach (dynamic folder in root.GetFolders(0))
+            if (string.Equals((string)folder.Name, PatchBoltTaskFolderName, StringComparison.Ordinal))
+                return folder;
+        return create ? root.CreateFolder(PatchBoltTaskFolderName) : null;
+    }
+
+    static bool IsOwnedPatchBoltTask(dynamic task)
+    {
+        try
+        {
+            string name = (string)task.Name;
+            string marker = (string)task.Definition.RegistrationInfo.Description;
+            return marker == PatchBoltTaskOwnershipMarker &&
+                Regex.IsMatch(name, @"^PatchBolt_[A-Za-z0-9_-]+_[0-9a-f]{12}$", RegexOptions.CultureInvariant);
+        }
+        catch { return false; } // unreadable or malformed definitions are never ours to modify
+    }
+
     // Only administrators and Windows itself may read the folder (a job file can hold a site token)
     static void MakePrivate(string dir)
     {
@@ -76,17 +102,17 @@ static partial class RemoteJobs
         string taskName = $"PatchBolt_{job}_{id}";
         try
         {
-            dynamic root = ts.GetFolder("\\");
             Database.Sql("INSERT OR IGNORE INTO cleanup VALUES(@p0)", host);
             Directory.CreateDirectory(baseDir);
             MakePrivate(baseDir);
             held = LockPc(baseDir);
-            foreach (dynamic t in root.GetTasks(1))
-                if ((((string)t.Name).StartsWith("PatchBolt") || ((string)t.Name).StartsWith("PatchKit")) && (int)t.State == 4) throw new Exception("A " + App.Name + " job is still running on this PC");
+            dynamic taskFolder = GetPatchBoltTaskFolder(ts, true);
+            foreach (dynamic t in taskFolder.GetTasks(1))
+                if (IsOwnedPatchBoltTask(t) && (int)t.State == 4) throw new Exception("A " + App.Name + " job is still running on this PC");
 
-            foreach (dynamic t in root.GetTasks(1))
-                if (((string)t.Name).StartsWith("PatchBolt") || ((string)t.Name).StartsWith("PatchKit"))
-                    try { root.DeleteTask((string)t.Name, 0); } catch { }   // leftovers of an interrupted session; none is running
+            foreach (dynamic t in taskFolder.GetTasks(1))
+                if (IsOwnedPatchBoltTask(t))
+                    try { taskFolder.DeleteTask((string)t.Name, 0); } catch { }   // verified PatchBolt leftovers only
             Directory.CreateDirectory(dir);
             clean = true;
             var result = Path.Combine(dir, job + ".json");
@@ -105,7 +131,8 @@ static partial class RemoteJobs
             dynamic act = def.Actions.Create(0);
             act.Path = "powershell.exe";
             act.Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"%SystemRoot%\\PatchBolt\\pk-{id}\\{job}.ps1\"";
-            dynamic task = root.RegisterTaskDefinition(taskName, def, 6, "SYSTEM", null, 5);
+            def.RegistrationInfo.Description = PatchBoltTaskOwnershipMarker;
+            dynamic task = taskFolder.RegisterTaskDefinition(taskName, def, 6, "SYSTEM", null, 5);
             bool finished = false;
             try
             {
@@ -217,7 +244,7 @@ static partial class RemoteJobs
               Remove-Item (Join-Path (Split-Path $PSScriptRoot -Parent) 'install'), (Join-Path (Split-Path $PSScriptRoot -Parent) 'wsusscn2.cab') -Recurse -Force -ErrorAction SilentlyContinue
               ConvertTo-Json -InputObject @{ ok = $false; identityMismatch = $true; error = $__pkMsg; computerName = $__pkActual; domain = $__pkActualDomain } | Set-Content "$PSScriptRoot\{{job}}.tmp" -Encoding UTF8
               Move-Item "$PSScriptRoot\{{job}}.tmp" "$PSScriptRoot\{{job}}.json" -Force
-              schtasks.exe /delete /tn {{taskName}} /f 2>&1 | Out-Null
+              schtasks.exe /delete /tn '\\PatchBolt\\{{taskName}}' /f 2>&1 | Out-Null
               exit 1
             }
 
