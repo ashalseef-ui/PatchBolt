@@ -14,10 +14,18 @@ try {
   if ($kb -notmatch '^KB\d+$') { throw 'Invalid KB number' }
   $code = (Start-Process wusa.exe "/uninstall /kb:$($kb.Substring(2)) /quiet /norestart" -Wait -PassThru).ExitCode
   if ($code -ne 0 -and $code -ne 3010) {
-    $pk = @(Get-WindowsPackage -Online | Where-Object { $_.PackageName -match "$kb(?!\d)" })
+    $allPkgs = @(Get-WindowsPackage -Online)
+    $pk = @($allPkgs | Where-Object { $_.PackageName -match "$kb(?!\d)" })
+    if (-not $pk) {
+      # Cumulative updates often use Package_for_RollupFix without the KB in PackageName; inspect package metadata
+      $pk = @($allPkgs | Where-Object { "$($_.PackageName)" -like '*RollupFix*' } | ForEach-Object {
+        $info = Get-WindowsPackage -Online -PackageName $_.PackageName -ErrorAction SilentlyContinue
+        if ($info -and ("$($info.Description) $($info.DisplayName) $($info.SupportInformation)" -match "$kb(?!\d)")) { $_ }
+      })
+    }
     if (-not $pk) { throw "Cannot be removed (wusa exit code $code)" }
     $pk | ForEach-Object { Remove-WindowsPackage -Online -PackageName $_.PackageName -NoRestart | Out-Null }
-    $left = @(Get-WindowsPackage -Online | Where-Object { $_.PackageName -match "$kb(?!\d)" -and "$($_.PackageState)" -eq 'Installed' })
+    $left = @($pk | ForEach-Object { Get-WindowsPackage -Online -PackageName $_.PackageName -ErrorAction SilentlyContinue } | Where-Object { $_ -and "$($_.PackageState)" -eq 'Installed' })
     if ($left) { throw 'Windows did not remove the update' }
     $code = 3010
   }
