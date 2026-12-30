@@ -151,4 +151,20 @@ public class LogicTests
         Assert.True(JobRunner.IsUnreachable(new System.ComponentModel.Win32Exception(53)));
         Assert.False(JobRunner.IsUnreachable(new System.ComponentModel.Win32Exception(5)));
     }
+
+    [Fact]
+    public void CatalogRejectsDifferentOsOrServerWithSameKb()
+    {
+        const string id = "01234567-89ab-cdef-0123-456789abcdef";
+        var page = $"<a id='{id}_link' href='#'>2026-10 Dynamic Update for Windows 10 Version 21H2 (KB5001234)</a>";
+        Assert.Null(Catalog.MatchId(page, "2026-10 Cumulative Update for Windows 10 Version 22H2 (KB5001234)"));
+    }
+
+    [Theory]
+    [InlineData("2026-10 Cumulative Update for Windows 11 (KB5127648)", "Security / Cumulative")]
+    [InlineData("Servicing Stack Update (KB5000001)", "Servicing Stack")]
+    [InlineData("Windows 11, version 24H2 x64", "Feature Upgrade")]
+    [InlineData("2026-10 Cumulative Update for .NET Framework (KB5127690)", ".NET")]
+    [InlineData("Security Intelligence Update for Microsoft Defender Antivirus (KB2267602)", "Defender / MSRT")]
+    public void UpdateCategories(string title, string expected) => Assert.Equal(expected, UpdateCategory.Of(title));
 }
