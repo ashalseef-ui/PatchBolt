@@ -3,7 +3,7 @@ partial class MainForm
 {
     readonly ToolStrip chips = new() { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.Fill };
     static readonly string[] ChipNames = { "All", "Compliant", "Missing patches", "Restart or rescan", "Failed" };
-    static readonly string[][] ChipStatuses = { null, new[] { "Compliant" }, new[] { "Missing patches" }, new[] { "Reboot pending", "Deployed, rescan", "Incomplete" }, new[] { "Failed", "Failed, reboot pending" } };
+    static readonly string[][] ChipStatuses = { null, new[] { DeviceStatus.Compliant }, new[] { DeviceStatus.MissingPatches }, new[] { DeviceStatus.RebootPending, DeviceStatus.DeployedRescan, DeviceStatus.Incomplete }, new[] { DeviceStatus.Failed, DeviceStatus.FailedRebootPending } };
     int chip;
     Button filterButton, resetFilterButton, scanButton, patchButton, actionsButton, adButton, stopBarButton;
     SplitContainer activity;
