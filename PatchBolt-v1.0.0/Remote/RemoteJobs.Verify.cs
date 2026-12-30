@@ -19,8 +19,9 @@ static partial class RemoteJobs
         ex is SocketException or TimeoutException or ScriptStoppedException
         || (ex is Win32Exception w ? w.NativeErrorCode : ex.HResult & 0xFFFF) is 53 or 64 or 67 or 1722 or 1723 or 1726 or 1727;
 
-    // Waits until the PC goes offline (restart begins), then until it answers again
-    public static async Task WaitForRestart(string host, CancellationToken ct)
+    // Waits until the PC goes offline (restart begins), then until it answers again.
+    // When previousBoot is supplied, also verifies LastBootUpTime actually changed.
+    public static async Task WaitForRestart(string host, CancellationToken ct, string previousBoot = null)
     {
         async Task Until(bool up, int minutes, string doing, string failure)
         {
@@ -39,5 +40,11 @@ static partial class RemoteJobs
         await Until(true, 20, "Restarting. Waiting for the PC to come back...", "The PC did not come back within 20 minutes. Check it in person");
         App.Status(host, "Back online, letting Windows finish starting...");
         await Task.Delay(TimeSpan.FromSeconds(60), ct);
+        if (!string.IsNullOrWhiteSpace(previousBoot))
+        {
+            var (_, newBoot) = await WhenReady(host, () => RestartInfo(host, ct), ct);
+            if (!string.IsNullOrWhiteSpace(newBoot) && newBoot == previousBoot)
+                throw new Exception("The PC came back online, but its last boot time did not change");
+        }
     }
 }
