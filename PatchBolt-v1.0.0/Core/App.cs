@@ -14,7 +14,7 @@ static partial class App
         return $"PatchBolt-v{v.Major}.{v.Minor}.{v.Build}";
     }
 
-    // Explicit shared ACLs allow the app to run in multiple interactive sessions.
+    // Explicit per-user ACLs protect the local database and saved credential blob.
     static void SecureDataDirectory(string path)
     {
         var acl = new DirectorySecurity();
