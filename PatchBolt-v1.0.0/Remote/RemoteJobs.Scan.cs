@@ -35,7 +35,7 @@ static partial class RemoteJobs
             string PolicyText(string key) => policy.TryGetProperty(key, out var value) && value.ValueKind != JsonValueKind.Null
                 ? value.ToString() : "unknown";
             var summary = $"Windows Update policy: {PolicyText("status")}; service={PolicyText("serviceState")}/{PolicyText("serviceStartMode")}; " +
-                $"WSUS configured={PolicyText("useWsus")}; current process elevated={PolicyText("runningAsAdministrator")}.";
+                $"WSUS configured={PolicyText("useWsus")}; execution={PolicyText("executionIdentity")}; elevated token={PolicyText("executionTokenElevated")}; automatic updates disabled={PolicyText("automaticUpdatesDisabled")}.";
             Logger.Log(host, summary, "INFO");
             if (PolicyText("status") == "Restricted")
                 Logger.Log(host, "Endpoint reports restrictive Windows Update policy indicators. PatchBolt did not change policy or service settings; deployment still requires an authorized administrator.", "WARN");
