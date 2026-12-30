@@ -70,7 +70,7 @@ static partial class RemoteJobs
             var allow = Path.Combine(dir, "allow-server.flag");
             if (ServerGuard.ServerOk.Contains(host)) File.WriteAllText(allow, "confirmed");
             await prepare(dir);
-            File.WriteAllText(Path.Combine(dir, job + ".ps1"), script + SelfClean(job, taskName));
+            File.WriteAllText(Path.Combine(dir, job + ".ps1"), IdentityGuard(host, job, taskName) + script + SelfClean(job, taskName));
 
             ct.ThrowIfCancellationRequested();   // Stop pressed while connecting or copying: start nothing
             dynamic def = ts.NewTask(0);
@@ -110,7 +110,15 @@ static partial class RemoteJobs
                 clean = finished || stoppable;
                 if (finished || stoppable) try { task.Stop(0); root.DeleteTask(taskName, 0); } catch { }
             }
-            return File.ReadAllText(result);
+            var output = File.ReadAllText(result);
+            try
+            {
+                using var doc = JsonDocument.Parse(output);
+                if (doc.RootElement.TryGetProperty("identityMismatch", out var mm) && mm.GetBoolean())
+                    throw new Exception(doc.RootElement.GetProperty("error").GetString());
+            }
+            catch (JsonException) { }
+            return output;
         }
         catch (Exception ex)
         {
@@ -150,6 +158,31 @@ static partial class RemoteJobs
             idle = s is 1 or 3 ? idle + 1 : 0;   // 1 = disabled, 3 = ready (not running)
             if (idle >= 5 && !File.Exists(result)) throw new ScriptStoppedException();
         }
+    }
+
+    // Verifies the PC that actually answered matches the requested hostname (and domain for FQDN) before any script runs
+    static string IdentityGuard(string host, string job, string taskName)
+    {
+        if (IPAddress.TryParse(host, out _)) return "";
+        var dot = host.IndexOf('.');
+        var shortName = (dot > 0 ? host[..dot] : host).Replace("'", "''");
+        var expectedDomain = (dot > 0 ? host[(dot + 1)..] : "").Replace("'", "''");
+        return $$"""
+            $__pkExpected = '{{shortName}}'
+            $__pkDomain = '{{expectedDomain}}'
+            $__pkActual = "$env:COMPUTERNAME"
+            $__pkActualDomain = ''
+            try { $__pkActualDomain = "$((Get-WmiObject Win32_ComputerSystem).Domain)" } catch { }
+            $__pkMismatch = ($__pkActual -ne $__pkExpected) -or ($__pkDomain -ne '' -and $__pkActualDomain -ne '' -and $__pkActualDomain -ne $__pkDomain)
+            if ($__pkMismatch) {
+              $__pkMsg = "Identity mismatch: expected '{{host.Replace("'", "''")}}', but '$__pkActual$(if ($__pkActualDomain) { ".$__pkActualDomain" })' answered (stale DNS or wrong IP). Job refused."
+              ConvertTo-Json -InputObject @{ ok = $false; identityMismatch = $true; error = $__pkMsg; computerName = $__pkActual; domain = $__pkActualDomain } | Set-Content "$PSScriptRoot\{{job}}.tmp" -Encoding UTF8
+              Move-Item "$PSScriptRoot\{{job}}.tmp" "$PSScriptRoot\{{job}}.json" -Force
+              schtasks.exe /delete /tn {{taskName}} /f 2>&1 | Out-Null
+              exit 1
+            }
+
+            """;
     }
 
     // Runs on the PC when the script ends, so it cleans up even if PatchBolt has gone.
