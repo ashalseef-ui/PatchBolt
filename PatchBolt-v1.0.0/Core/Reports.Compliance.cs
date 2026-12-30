@@ -2,14 +2,14 @@
 static partial class Reports
 {
     public const int StaleDays = 14;
-    public record PcRow(string Name, string Status, DateTime? LastScan, int Critical, int Important, int Other, string Note = "");
+    public record PcRow(string Name, string Status, DateTime? LastScan, int Critical, int Important, int Other, string Note = "", string Eol = "");
 
     // The order is the order on the page
     public enum PcState { Failed, Eol, NotSeen, Missing, Restart, Compliant }
 
     public static PcState StateOf(PcRow p, DateTime now) =>
         p.Status.StartsWith("Failed") ? PcState.Failed
-        : (p.Note ?? "").Contains("End of Service", StringComparison.OrdinalIgnoreCase) ? PcState.Eol
+        : !string.IsNullOrWhiteSpace(p.Eol) || (p.Note ?? "").Contains("End of Service", StringComparison.OrdinalIgnoreCase) ? PcState.Eol
         : p.LastScan is not { } seen || (now - seen).TotalDays > StaleDays ? PcState.NotSeen
         : p.Status.Contains("eboot pending") ? PcState.Restart
         : p.Status == "Compliant" ? PcState.Compliant
@@ -46,7 +46,7 @@ static partial class Reports
         foreach (var (p, state) in rows)
             h.Append($"<tr><td>{WebUtility.HtmlEncode(p.Name)}</td><td style=\"color:{Look[state].Color};font-weight:600\">{Look[state].Label}</td>"
                 + $"<td>{p.Critical}</td><td>{p.Important}</td><td>{p.Other}</td><td>{(p.LastScan is { } d ? d.ToString("yyyy-MM-dd HH:mm") : "Never")}</td>"
-                + $"<td class=\"muted\">{WebUtility.HtmlEncode(p.Note ?? "")}</td></tr>");
+                + $"<td class=\"muted\">{WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(p.Note) ? p.Eol ?? "" : p.Note)}</td></tr>");
         return h.Append("</tbody></table><p class=\"muted\">Update counts are from each PC's last successful scan.</p></body></html>").ToString();
     }
 
@@ -56,9 +56,9 @@ static partial class Reports
             (SELECT COUNT(*) FROM patches p WHERE p.device=d.name AND p.severity='Critical'),
             (SELECT COUNT(*) FROM patches p WHERE p.device=d.name AND p.severity='Important'),
             (SELECT COUNT(*) FROM patches p WHERE p.device=d.name AND IFNULL(p.severity,'') NOT IN ('Critical','Important')),
-            IFNULL(d.note,'')
+            IFNULL(d.note,''), IFNULL(d.eol,'')
             FROM devices d").Rows.Cast<DataRow>().Select(r => new PcRow(r[0].ToString(), r[1].ToString(),
-                DateTime.TryParse(r[2].ToString(), out var seen) ? seen : null, Convert.ToInt32(r[3]), Convert.ToInt32(r[4]), Convert.ToInt32(r[5]), r[6].ToString())).ToList();
+                DateTime.TryParse(r[2].ToString(), out var seen) ? seen : null, Convert.ToInt32(r[3]), Convert.ToInt32(r[4]), Convert.ToInt32(r[5]), r[6].ToString(), r[7].ToString())).ToList();
         File.WriteAllText(file, ComplianceHtml(rows, DateTime.Now), Encoding.UTF8);
     }
 }
