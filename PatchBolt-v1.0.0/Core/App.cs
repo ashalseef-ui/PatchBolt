@@ -14,9 +14,26 @@ static partial class App
         return $"PatchBolt-v{v.Major}.{v.Minor}.{v.Build}";
     }
 
+    // Explicit shared ACLs allow the app to run in multiple interactive sessions.
+    static void SecureDataDirectory(string path)
+    {
+        var acl = new DirectorySecurity();
+        acl.SetAccessRuleProtection(true, false);
+        foreach (var entry in new[]
+        {
+            (WellKnownSidType.LocalSystemSid, FileSystemRights.FullControl),
+            (WellKnownSidType.BuiltinAdministratorsSid, FileSystemRights.FullControl),
+            (WellKnownSidType.AuthenticatedUserSid, FileSystemRights.Modify)
+        })
+            acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(entry.Item1, null), entry.Item2,
+                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        new DirectoryInfo(path).SetAccessControl(acl);
+    }
+
     public static void Init()
     {
         Directory.CreateDirectory(Data);
+        SecureDataDirectory(Data);
         var saved = Path.Combine(Data, "repo.txt");
         if (File.Exists(saved))
         {
