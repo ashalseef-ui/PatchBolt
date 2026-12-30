@@ -12,15 +12,17 @@ static partial class RemoteJobs
         {
             var folder = Path.Combine(share, "PatchBolt");
             if (Directory.Exists(folder)) held = LockPc(folder);
-            dynamic root = ts.GetFolder("\\");
+            dynamic taskFolder = GetPatchBoltTaskFolder(ts, false);
             var ours = new List<string>();
-            foreach (dynamic t in root.GetTasks(1))
-                if (((string)t.Name).StartsWith("PatchBolt") || ((string)t.Name).StartsWith("PatchKit"))
-                {
-                    if ((int)t.State == 4) return JobResult.Incomplete("SKIPPED cleanup: a job is still running on this PC. Try again later");
-                    ours.Add((string)t.Name);
-                }
-            foreach (var name in ours) root.DeleteTask(name, 0);
+            if (taskFolder != null)
+                foreach (dynamic t in taskFolder.GetTasks(1))
+                    if (IsOwnedPatchBoltTask(t))
+                    {
+                        if ((int)t.State == 4) return JobResult.Incomplete("SKIPPED cleanup: a PatchBolt job is still running on this PC. Try again later");
+                        ours.Add((string)t.Name);
+                    }
+            if (taskFolder != null)
+                foreach (var name in ours) taskFolder.DeleteTask(name, 0);
             var mine = held; held = null;
             if (!await CollectAndClean(host, folder, null, mine)) throw new IOException("Some files could not be removed. Cleanup is still pending");
             return JobResult.Done("Cleaned up");
@@ -28,7 +30,7 @@ static partial class RemoteJobs
         finally { held?.Dispose(); WNetCancelConnection2(share, 0, false); }
     }
 
-    // Deliberate operator override: stops and deletes any running PatchBolt/PatchKit scheduled tasks and tidies up the folder.
+    // Deliberate operator override: stops and deletes only verified PatchBolt-owned tasks in the dedicated scheduler folder.
     public static async Task<JobResult> ForceStop(string host, CancellationToken ct)
     {
         if (!await WakeOnLan.Reachable(host, ct)) throw new TimeoutException("The PC is not reachable.");
@@ -39,21 +41,21 @@ static partial class RemoteJobs
             // Take the lock before touching anything: if another console holds it, this throws and nothing is changed
             var folder = Path.Combine(share, "PatchBolt");
             if (Directory.Exists(folder)) held = LockPc(folder);
-            dynamic root = ts.GetFolder("\\");
+            dynamic taskFolder = GetPatchBoltTaskFolder(ts, false);
             int stopped = 0, removed = 0;
             var ours = new List<dynamic>();
             var problems = new List<string>();
-            foreach (dynamic t in root.GetTasks(1))
-                if (((string)t.Name).StartsWith("PatchBolt") || ((string)t.Name).StartsWith("PatchKit"))
-                    ours.Add(t);
+            if (taskFolder != null)
+                foreach (dynamic t in taskFolder.GetTasks(1))
+                    if (IsOwnedPatchBoltTask(t)) ours.Add(t);
             foreach (var t in ours)
             {
                 try
                 {
                     if ((int)t.State == 4) { t.Stop(0); stopped++; }
-                    root.DeleteTask((string)t.Name, 0); removed++;
+                    taskFolder.DeleteTask((string)t.Name, 0); removed++;
                 }
-                catch (Exception ex) { Logger.LogError(host, "Could not stop or delete a task", ex); problems.Add(ex.Message); }
+                catch (Exception ex) { Logger.LogError(host, "Could not stop or delete a PatchBolt-owned task", ex); problems.Add(ex.Message); }
             }
             if (problems.Count > 0)
             {
