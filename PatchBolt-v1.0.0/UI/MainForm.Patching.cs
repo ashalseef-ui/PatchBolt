@@ -71,7 +71,7 @@ partial class MainForm
                 {
                     await gate.WaitAsync(token); entered = true;
                     Track(name, "Download", "Running");
-                    await Task.Run(() => Repository.Download(f.Url, f.File, token, text => BeginInvoke(() =>
+                    await Task.Run(() => Repository.Download(f.Url, f.File, token, text => SafeBeginUi(() =>
                     {
                         if (!token.IsCancellationRequested && downloads.ContainsKey(name)) Track(name, "Download", "Running", text);
                     })), token);
@@ -295,7 +295,7 @@ partial class MainForm
             foreach (var row in await RemoteJobs.Installed(n, t)) table.Rows.Add(row);
             table.Columns.Add("protection").SetOrdinal(1);
             MarkProtection(table);
-            Invoke(() => { installedCache[n] = (table, DateTime.Now.ToString("HH:mm")); ShowCached(); });
+            SafeUi(() => { installedCache[n] = (table, DateTime.Now.ToString("HH:mm")); ShowCached(); });
             return JobResult.Done($"{table.Rows.Count} installed updates");
         });
     }
