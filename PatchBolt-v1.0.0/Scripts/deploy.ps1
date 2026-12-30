@@ -30,6 +30,10 @@ function Invoke-Installer($exe, $arguments, $label) {
     if ($kids) { $line += " | child processes: $(@($kids | ForEach-Object { $_.Name } | Sort-Object -Unique) -join ', ')" }
     $others = @(Get-Process TiWorker, TrustedInstaller -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessName } | Sort-Object -Unique)
     if ($others) { $line += " | Windows servicing: $($others -join ', ')" }
+    if ($min -ge 360) {
+      Write-KitLog "$name exceeded 360 minutes; stopping wait without killing servicing"
+      throw "$name stopped waiting after $min minutes (still running on PC). Check this PC manually."
+    }
     if ($min -ge 45) {
       $line += ' | TAKING UNUSUALLY LONG, check this PC'
       if (-not $warned) { Write-KitLog "$name has run for $min minutes"; $warned = $true }
