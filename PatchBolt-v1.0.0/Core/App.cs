@@ -36,7 +36,10 @@ static partial class App
     {
         Directory.CreateDirectory(destination);
         foreach (var file in Directory.GetFiles(source))
-            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), false);
+        {
+            var target = Path.Combine(destination, Path.GetFileName(file));
+            if (!File.Exists(target)) File.Copy(file, target, false);
+        }
         foreach (var dir in Directory.GetDirectories(source))
             CopyLegacyData(dir, Path.Combine(destination, Path.GetFileName(dir)));
     }
@@ -46,8 +49,13 @@ static partial class App
         // Move the old install-folder state into per-user LocalAppData once. Keep the source as a
         // recovery copy; do not delete credentials or the existing database during migration.
         var legacy = Path.Combine(AppContext.BaseDirectory, "data");
-        if (!Directory.Exists(Data) && Directory.Exists(legacy))
-            CopyLegacyData(legacy, Data);
+        var migrationMarker = Path.Combine(Data, ".legacy-data-migrated");
+        if (Directory.Exists(legacy) && !File.Exists(migrationMarker))
+        {
+            Directory.CreateDirectory(Data);
+            CopyLegacyData(legacy, Data);   // safe to retry if an earlier migration was interrupted
+            File.WriteAllText(migrationMarker, DateTime.UtcNow.ToString("O"));
+        }
         Directory.CreateDirectory(Data);
         SecureDataDirectory(Data);
         var saved = Path.Combine(Data, "repo.txt");
