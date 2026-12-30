@@ -169,4 +169,47 @@ public class LogicTests
     [InlineData("2026-10 Cumulative Update for Windows 11, version 24H2 for x64-based Systems (KB5127648)", "Security / Cumulative")]
     [InlineData("Security Intelligence Update for Microsoft Defender Antivirus (KB2267602)", "Defender / MSRT")]
     public void UpdateCategories(string title, string expected) => Assert.Equal(expected, UpdateCategory.Of(title));
+    [Theory]
+    [InlineData("10.20.30.255", "", "10.20.30.255")]
+    [InlineData("10.20.30.255", "10.20.40.255", "10.20.40.255")]
+    [InlineData("", "10.20.40.255", "10.20.40.255")]
+    public void ScanPreservesExistingWakeBroadcast(string current, string reported, string expected) =>
+        Assert.Equal(expected, WakeOnLan.PreserveBroadcast(current, reported));
+
+    [Fact]
+    public void NullJobResultBecomesIncomplete()
+    {
+        var result = JobRunner.EnsureResult(null);
+        Assert.Equal(JobState.Incomplete, result.State);
+        Assert.Contains("without a result", result.Text);
+    }
+
+    [Fact]
+    public void CsvProtectsFormulasAfterWhitespace()
+    {
+        var row = Reports.Csv(" =1+1", "\t@SUM(A1:A2)", "normal");
+        Assert.Contains("' =1+1", row);
+        Assert.Contains("'\t@SUM(A1:A2)", row);
+    }
+
+    [Fact]
+    public void ScheduledTaskOwnershipRequiresExactMarkerAndGeneratedName()
+    {
+        const string marker = "PatchBolt managed remote job v1";
+        Assert.True(RemoteJobs.IsOwnedTaskIdentity("PatchBolt_scan_012345abcdef", marker));
+        Assert.False(RemoteJobs.IsOwnedTaskIdentity("PatchBolt_scan_012345abcdef", "other"));
+        Assert.False(RemoteJobs.IsOwnedTaskIdentity("PatchBolt_scan_012345abc", marker));
+        Assert.False(RemoteJobs.IsOwnedTaskIdentity("Other_scan_012345abcdef", marker));
+        Assert.False(RemoteJobs.IsOwnedTaskIdentity("PatchBolt_scan_012345abcdef_extra", marker));
+    }
+
+    [Fact]
+    public void EsuUnknownIsLifecycleReviewNotConfirmedEol()
+    {
+        var note = OsLifecycle.Check("Windows 10 Pro", "19045", new DateTime(2026, 12, 1));
+        Assert.Contains("ESU status not verified", note);
+        var pc = new Reports.PcRow("pc1", "Compliant", new DateTime(2026, 12, 1), 0, 0, 0, "", note);
+        Assert.Equal(Reports.PcState.LifecycleReview, Reports.StateOf(pc, new DateTime(2026, 12, 2)));
+    }
+
 }
