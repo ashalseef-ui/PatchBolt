@@ -8,11 +8,11 @@ static partial class Reports
     public enum PcState { Failed, Eol, NotSeen, Missing, Restart, Compliant }
 
     public static PcState StateOf(PcRow p, DateTime now) =>
-        p.Status.StartsWith("Failed") ? PcState.Failed
+        p.Status.StartsWith(DeviceStatus.Failed) ? PcState.Failed
         : !string.IsNullOrWhiteSpace(p.Eol) || (p.Note ?? "").Contains("End of Service", StringComparison.OrdinalIgnoreCase) ? PcState.Eol
         : p.LastScan is not { } seen || (now - seen).TotalDays > StaleDays ? PcState.NotSeen
         : p.Status.Contains("eboot pending") ? PcState.Restart
-        : p.Status == "Compliant" ? PcState.Compliant
+        : p.Status == DeviceStatus.Compliant ? PcState.Compliant
         : PcState.Missing;
 
     static readonly Dictionary<PcState, (string Label, string Color)> Look = new()
