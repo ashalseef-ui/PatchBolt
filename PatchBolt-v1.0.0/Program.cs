@@ -3,7 +3,10 @@ static class Program
     [STAThread]
     static void Main()
     {
-        using var one = new Mutex(true, @"Local\PatchBolt", out bool first);
+        var owner = System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value
+            ?? Regex.Replace(Environment.UserName, @"[^A-Za-z0-9_.-]", "_");
+        // One process per Windows identity, even when the same account opens multiple RDP sessions.
+        using var one = new Mutex(true, @"Global\PatchBolt-" + owner, out bool first);
         if (!first) { MessageBox.Show(App.Name + " is already running.", App.Name); return; }
         ApplicationConfiguration.Initialize();
         Application.ThreadException += (_, e) =>

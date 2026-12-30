@@ -50,16 +50,38 @@ static partial class RemoteJobs
         return create ? root.CreateFolder(PatchBoltTaskFolderName) : null;
     }
 
+    internal static bool IsOwnedTaskIdentity(string name, string marker) =>
+        marker == PatchBoltTaskOwnershipMarker &&
+        Regex.IsMatch(name ?? "", @"^PatchBolt_[A-Za-z0-9_-]+_[0-9a-f]{12}$", RegexOptions.CultureInvariant);
+
     static bool IsOwnedPatchBoltTask(dynamic task)
     {
-        try
-        {
-            string name = (string)task.Name;
-            string marker = (string)task.Definition.RegistrationInfo.Description;
-            return marker == PatchBoltTaskOwnershipMarker &&
-                Regex.IsMatch(name, @"^PatchBolt_[A-Za-z0-9_-]+_[0-9a-f]{12}$", RegexOptions.CultureInvariant);
-        }
+        try { return IsOwnedTaskIdentity((string)task.Name, (string)task.Definition.RegistrationInfo.Description); }
         catch { return false; } // unreadable or malformed definitions are never ours to modify
+    }
+
+    static bool HasOwnedTasks(dynamic service)
+    {
+        dynamic folder = GetPatchBoltTaskFolder(service, false);
+        if (folder == null) return false;
+        foreach (dynamic task in folder.GetTasks(1))
+            if (IsOwnedPatchBoltTask(task)) return true;
+        return false;
+    }
+
+    static bool RemoveCompletedOwnedTasks(dynamic service)
+    {
+        dynamic folder = GetPatchBoltTaskFolder(service, false);
+        if (folder == null) return true;
+        var names = new List<string>();
+        foreach (dynamic task in folder.GetTasks(1))
+        {
+            if (!IsOwnedPatchBoltTask(task)) continue;
+            if ((int)task.State == 4) return false;
+            names.Add((string)task.Name);
+        }
+        foreach (var name in names) folder.DeleteTask(name, 0);
+        return !HasOwnedTasks(service);
     }
 
     // Only administrators and Windows itself may read the folder (a job file can hold a site token)
@@ -182,7 +204,14 @@ static partial class RemoteJobs
         }
         finally
         {
-            if (clean && held != null) await CollectAndClean(host, baseDir, dir, held);
+            if (clean && held != null)
+            {
+                bool tasksGone = false;
+                try { tasksGone = RemoveCompletedOwnedTasks(ts); }
+                catch (Exception ex) { Logger.LogError(host, "Could not verify removal of PatchBolt-owned scheduled tasks; remote files retained", ex); }
+                if (tasksGone) await CollectAndClean(host, baseDir, dir, held);
+                else { Logger.Log(host, "PatchBolt-owned scheduled task remains or could not be verified; remote files retained for cleanup", "WARN"); held.Dispose(); }
+            }
             else held?.Dispose();
             WNetCancelConnection2(share, 0, false);
         }
@@ -198,7 +227,7 @@ static partial class RemoteJobs
     class ScriptStoppedException : Exception { public ScriptStoppedException() : base("The script on the PC stopped without returning a result") { } }
 
     // Waits for the result file. Fails early if the task has ended without writing one.
-    static async Task WaitForResult(string result, Func<int> state, int minutes, CancellationToken ct, Action tick = null)
+    internal static async Task WaitForResult(string result, Func<int> state, int minutes, CancellationToken ct, Action tick = null)
     {
         var end = DateTime.UtcNow.AddMinutes(minutes);
         int idle = 0;

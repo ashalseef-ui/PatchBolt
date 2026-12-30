@@ -1,6 +1,6 @@
 static partial class App
 {
-    public static readonly string Data = Path.Combine(AppContext.BaseDirectory, "data");
+    public static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PatchBolt");
     public static string Warning = "";
     public static Action<string, int> Progress = (_, _) => { };
     public static Action<string, string> Status = (_, _) => { };
@@ -14,9 +14,50 @@ static partial class App
         return $"PatchBolt-v{v.Major}.{v.Minor}.{v.Build}";
     }
 
+    // Explicit per-user ACLs protect the local database and saved credential blob.
+    static void SecureDataDirectory(string path)
+    {
+        var acl = new DirectorySecurity();
+        acl.SetAccessRuleProtection(true, false);
+        var rules = new[]
+        {
+            (new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl),
+            (new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl),
+            (System.Security.Principal.WindowsIdentity.GetCurrent().User, FileSystemRights.FullControl)
+        };
+        foreach (var entry in rules)
+            if (entry.Item1 != null)
+                acl.AddAccessRule(new FileSystemAccessRule(entry.Item1, entry.Item2,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        new DirectoryInfo(path).SetAccessControl(acl);
+    }
+
+    static void CopyLegacyData(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.GetFiles(source))
+        {
+            var target = Path.Combine(destination, Path.GetFileName(file));
+            if (!File.Exists(target)) File.Copy(file, target, false);
+        }
+        foreach (var dir in Directory.GetDirectories(source))
+            CopyLegacyData(dir, Path.Combine(destination, Path.GetFileName(dir)));
+    }
+
     public static void Init()
     {
+        // Move the old install-folder state into per-user LocalAppData once. Keep the source as a
+        // recovery copy; do not delete credentials or the existing database during migration.
+        var legacy = Path.Combine(AppContext.BaseDirectory, "data");
+        var migrationMarker = Path.Combine(Data, ".legacy-data-migrated");
+        if (Directory.Exists(legacy) && !File.Exists(migrationMarker))
+        {
+            Directory.CreateDirectory(Data);
+            CopyLegacyData(legacy, Data);   // safe to retry if an earlier migration was interrupted
+            File.WriteAllText(migrationMarker, DateTime.UtcNow.ToString("O"));
+        }
         Directory.CreateDirectory(Data);
+        SecureDataDirectory(Data);
         var saved = Path.Combine(Data, "repo.txt");
         if (File.Exists(saved))
         {

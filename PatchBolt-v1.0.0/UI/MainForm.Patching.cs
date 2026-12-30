@@ -335,14 +335,6 @@ partial class MainForm
         });
     }
 
-    async Task EnableWake(CancellationToken ct)
-    {
-        var names = Selected();
-        if (names.Count == 0) { Say("", "Select devices first"); return; }
-        if (!Dialogs.Ask(this, "Enable Wake-on-LAN", $"Change settings on {names.Count} PC(s) so they can be woken?\nFast Startup is turned off and wake is enabled on wired network cards.", "Enable", "Cancel")) return;
-        await AsConfirmed("enable wake", names, () => Each(names, "Enable wake", 8, ct, (n, t) => Reports.Audited(n, "Enable Wake-on-LAN", async () => JobResult.Done(await RemoteJobs.EnableWake(n, t)))));
-    }
-
     // Fresh login, used for this job only
     async Task<bool> AsConfirmed(string action, List<string> names, Func<Task> job, (string User, string Pass)? given = null)
     {

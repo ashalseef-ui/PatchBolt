@@ -16,7 +16,7 @@ static class OsLifecycle
             if (Has(os, "2012") && utcNow >= new DateTime(2023, 10, 10))
                 return $"{os.Trim()} reached End of Support on 2023-10-10 (final ESU ended 2026-10-13)";
             if (Has(os, "2016") && utcNow >= new DateTime(2027, 1, 12))
-                return $"{os.Trim()} reached Extended Support end on 2027-01-12 (unless ESU enrolled)";
+                return $"{os.Trim()} reached Extended Support end on 2027-01-12; ESU status not verified — verify enrollment before treating this device as supported";
             return null;
         }
 
@@ -39,7 +39,7 @@ static class OsLifecycle
         {
             if (b < 19045) return $"Windows 10 build {b} is End of Service — upgrade to Windows 11";
             if (utcNow >= new DateTime(2025, 10, 14))
-                return $"Windows 10 22H2 (build {b}) reached End of Service on 2025-10-14 (unless ESU enrolled)";
+                return $"Windows 10 22H2 (build {b}) reached End of Service on 2025-10-14; ESU status not verified — verify enrollment before treating this device as supported";
             return null;
         }
         return null;

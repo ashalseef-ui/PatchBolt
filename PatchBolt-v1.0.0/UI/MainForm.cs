@@ -8,7 +8,7 @@ partial class MainForm : Form
     readonly HashSet<string> picked = new();
     readonly DataTable workData = Table("item", "task", "status", "detail"), messageData = Table("time", "level", "target", "message");
     CancellationTokenSource cts;
-    readonly ToolStripItem repo, clear, setMac, wakeSetup, export, audit, msi;   // entries of the More menu
+    readonly ToolStripItem repo, clear, setMac, export, audit, msi;   // entries of the More menu
     readonly ToolStripButton login, add, wake, scan, all, critImp, none, download, deploy, show, uninstall, cancel, restart, reboot, retry, patch, wipe, protect, remove;
     readonly ToolStripLabel pickedLabel = new() { ForeColor = Theme.Accent, Font = Theme.MonoSmall, Margin = new Padding(Theme.Px(10), 0, 0, 0) };
     readonly ToolStrip filters = new() { GripStyle = ToolStripGripStyle.Hidden, Dock = DockStyle.Top };
@@ -61,7 +61,6 @@ partial class MainForm : Form
         BuildGroupMenu(more);
         Line();
         setMac = Item("Set MAC address...", SetMac);
-        wakeSetup = Item("Enable wake on selected PCs...", async () => await Step("Enabling wake", EnableWake));
         msi = Item("Install MSI...", async () => await Step("Installing MSI", InstallMsi));
         Item("Clean up leftovers", CleanNow);
         Line();

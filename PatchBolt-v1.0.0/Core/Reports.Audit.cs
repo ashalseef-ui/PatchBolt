@@ -7,7 +7,9 @@ static partial class Reports
     internal static string Csv(params object[] cells) => string.Join(",", cells.Select(c =>
     {
         var s = Convert.ToString(c) ?? "";
-        if (s.Length > 0 && "=+-@".Contains(s[0])) s = "'" + s;
+        // Spreadsheet apps may ignore leading whitespace/control characters before a formula.
+        var first = s.TrimStart();
+        if (first.Length > 0 && "=+-@".Contains(first[0])) s = "'" + s;
         return "\"" + s.Replace("\"", "\"\"") + "\"";
     }));
 
