@@ -96,7 +96,7 @@ partial class MainForm
         {
             var urls = r["urls"].ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
             r["select"] = picked.Contains(r["title"].ToString());
-            r["repo"] = !Repository.Installable(urls) ? "No repo package" : urls.All(u => File.Exists(Repository.RepoFile(u))) ? "Ready" : "Not downloaded";
+            r["repo"] = !Repository.Installable(urls) ? "No repo package" : urls.All(u => File.Exists(Repository.RepoFileFast(u))) ? "Ready" : "Not downloaded";
         }
         Grids.Bind(missing, t);
         Filter();
