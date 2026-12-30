@@ -44,13 +44,13 @@ static class JobRunner
                     result = unreachable ? JobResult.Incomplete(Errors.Explain(ex)) : JobResult.Failed(Errors.Explain(ex));
                     Logger.LogError(n, task + (unreachable ? " unreachable" : " failed"), ex);
                     if (setsStatus && !RemoteJobs.IsStillRunning(ex))
-                        Database.Sql("UPDATE devices SET status=@p2, note=@p1 WHERE name=@p0", n, result.Text, unreachable ? "Unreachable" : "Failed");
+                        Database.Sql("UPDATE devices SET status=@p2, note=@p1 WHERE name=@p0", n, result.Text, unreachable ? DeviceStatus.Unreachable : DeviceStatus.Failed);
                     // an install that started and then crashed or hung counts too
                     if (ex.Data.Contains("installStarted") && brake?.Record() == true) Braked();
                     if (unreachable)
                     {
                         results[n] = result;
-                        ui.Track(n, task, "Unreachable", result.Text);
+                        ui.Track(n, task, DeviceStatus.Unreachable, result.Text);
                         ui.Say(n, result.Text, true);
                         Database.Sql("DELETE FROM jobs WHERE task=@p0 AND device=@p1", task, n);
                         return;
@@ -80,8 +80,8 @@ static class JobRunner
     // The words shown in the status column
     internal static string Label(JobResult r) => r.State switch
     {
-        JobState.Failed => "Failed",
-        JobState.Incomplete => "Incomplete",
+        JobState.Failed => DeviceStatus.Failed,
+        JobState.Incomplete => DeviceStatus.Incomplete,
         _ => r.RestartStarted ? "Waiting to verify" : r.RestartNeeded ? "Restart needed" : "Done"
     };
 }
