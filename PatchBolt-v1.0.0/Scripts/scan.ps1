@@ -30,16 +30,19 @@ function Get-UpdatePolicy {
   $svc = Get-CimInstance Win32_Service -Filter "Name='wuauserv'" -ErrorAction Stop
   $start = $null
   try { $start = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\wuauserv' -ErrorAction Stop).Start } catch { }
-  $admin = $false
+  $identityName = 'unknown'
+  $elevated = $false
   try {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $identityName = $identity.Name
     $principal = New-Object Security.Principal.WindowsPrincipal($identity)
-    $admin = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    $elevated = $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
   } catch { }
   $useWsus = ($null -ne $au.UseWUServer -and [int]$au.UseWUServer -eq 1)
-  $blocked = (($null -ne $wu.DisableWindowsUpdateAccess -and [int]$wu.DisableWindowsUpdateAccess -eq 1) -or
-    ($null -ne $au.NoAutoUpdate -and [int]$au.NoAutoUpdate -eq 1) -or $start -eq 4)
-  $status = if ($blocked) { 'Restricted' } elseif ($useWsus) { 'Managed source configured' } else { 'Unknown / no explicit restriction detected' }
+  $accessDisabled = ($null -ne $wu.DisableWindowsUpdateAccess -and [int]$wu.DisableWindowsUpdateAccess -eq 1)
+  $automaticUpdatesDisabled = ($null -ne $au.NoAutoUpdate -and [int]$au.NoAutoUpdate -eq 1)
+  $blocked = ($accessDisabled -or $start -eq 4)
+  $status = if ($blocked) { 'Restricted' } elseif ($useWsus) { 'Managed source configured' } elseif ($automaticUpdatesDisabled) { 'Automatic updates disabled' } else { 'No explicit restriction detected' }
   return @{
     status = $status
     policyKeyPresent = ($null -ne $wu -or $null -ne $au)
@@ -47,10 +50,13 @@ function Get-UpdatePolicy {
     wsusServer = if ($useWsus) { [string]$wu.WUServer } else { '' }
     disableWindowsUpdateAccess = if ($null -ne $wu.DisableWindowsUpdateAccess) { [int]$wu.DisableWindowsUpdateAccess } else { $null }
     noAutoUpdate = if ($null -ne $au.NoAutoUpdate) { [int]$au.NoAutoUpdate } else { $null }
+    automaticUpdatesDisabled = $automaticUpdatesDisabled
+    windowsUpdateAccessDisabled = $accessDisabled
     serviceState = [string]$svc.State
     serviceStartMode = [string]$svc.StartMode
     serviceStartValue = $start
-    runningAsAdministrator = $admin
+    executionIdentity = $identityName
+    executionTokenElevated = $elevated
     assessedAtUtc = [DateTime]::UtcNow.ToString('o')
     note = 'Read-only indicators only. Effective GPO, update-source reachability, and permission to install a specific update are not proven by this snapshot.'
   }
