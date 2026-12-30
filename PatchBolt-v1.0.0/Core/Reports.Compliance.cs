@@ -5,10 +5,11 @@ static partial class Reports
     public record PcRow(string Name, string Status, DateTime? LastScan, int Critical, int Important, int Other, string Note = "", string Eol = "");
 
     // The order is the order on the page
-    public enum PcState { Failed, Eol, NotSeen, Missing, Restart, Compliant }
+    public enum PcState { Failed, Eol, LifecycleReview, NotSeen, Missing, Restart, Compliant }
 
     public static PcState StateOf(PcRow p, DateTime now) =>
         p.Status.StartsWith(DeviceStatus.Failed) ? PcState.Failed
+        : (p.Eol ?? "").Contains("ESU status not verified", StringComparison.OrdinalIgnoreCase) ? PcState.LifecycleReview
         : !string.IsNullOrWhiteSpace(p.Eol) || (p.Note ?? "").Contains("End of Service", StringComparison.OrdinalIgnoreCase) ? PcState.Eol
         : p.LastScan is not { } seen || (now - seen).TotalDays > StaleDays ? PcState.NotSeen
         : p.Status.Contains("eboot pending") ? PcState.Restart
@@ -17,7 +18,7 @@ static partial class Reports
 
     static readonly Dictionary<PcState, (string Label, string Color)> Look = new()
     {
-        [PcState.Failed] = ("Failed", "#b42318"), [PcState.Eol] = ("EOL / Unsupported", "#9333ea"), [PcState.NotSeen] = ("Not seen", "#6b7280"),
+        [PcState.Failed] = ("Failed", "#b42318"), [PcState.Eol] = ("EOL / Unsupported", "#9333ea"), [PcState.LifecycleReview] = ("ESU / Lifecycle review", "#b54708"), [PcState.NotSeen] = ("Not seen", "#6b7280"),
         [PcState.Missing] = ("Updates needed", "#b54708"), [PcState.Restart] = ("Restart needed", "#175cd3"), [PcState.Compliant] = ("Compliant", "#067647")
     };
 
