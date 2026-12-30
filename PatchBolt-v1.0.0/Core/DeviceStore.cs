@@ -92,7 +92,12 @@ static partial class DeviceStore
         Database.Sql("DELETE FROM patches");
         Database.Sql("DELETE FROM outcome");
         Database.Sql("DELETE FROM devices");
+        Database.Sql("DELETE FROM jobs");
+        Database.Sql("DELETE FROM cleanup");
         Database.Sql("VACUUM");
+        var reportsDir = Path.Combine(App.Data, "reports");
+        if (Directory.Exists(reportsDir))
+            try { Directory.Delete(reportsDir, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         foreach (var f in new[] { "patchbolt.log", "patchbolt.log.1", "patchkit.log", "patchkit.log.1", "repo.txt", "layout.txt", "filters.txt", "groupby.txt", "speed.txt", "bandwidth.txt", "offline-scan.txt", "progress.txt" }) File.Delete(Path.Combine(App.Data, f));
         Session.Logout();
         Repository.Repo = Repository.DefaultRepo;
