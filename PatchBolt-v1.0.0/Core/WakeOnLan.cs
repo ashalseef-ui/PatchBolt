@@ -39,8 +39,13 @@ static partial class WakeOnLan
         string Text(string key) => o.TryGetProperty(key, out var v) ? v.GetString() ?? "" : "";
         var macs = ParseMacs(Text("mac"));
         if (macs.Length == 0) { Logger.Log(host, "Scan reported no network card address"); return; }
-        Database.Sql("UPDATE devices SET mac=@p1, broadcast=@p2 WHERE name=@p0", host, string.Join(",", macs), Text("broadcast"));
-        Logger.Log(host, "Network card address saved: " + string.Join(",", macs));
+        var broadcast = Text("broadcast").Trim();
+        if (broadcast.Length == 0)
+            Database.Sql("UPDATE devices SET mac=@p1 WHERE name=@p0", host, string.Join(",", macs));
+        else
+            Database.Sql("UPDATE devices SET mac=@p1, broadcast=@p2 WHERE name=@p0", host, string.Join(",", macs), broadcast);
+        Logger.Log(host, "Network card address saved: " + string.Join(",", macs) +
+            (broadcast.Length == 0 ? " (existing broadcast preserved)" : "; broadcast: " + broadcast));
     }
 
     // Reachable means the file-sharing port answers, which is what every remote job needs
