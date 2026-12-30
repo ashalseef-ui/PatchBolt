@@ -40,7 +40,7 @@ partial class MainForm
 
     async Task RestartWhenAsked(List<string> names, CancellationToken ct)
     {
-        var waiting = names.Where(n => StatusOf(n) is "Reboot pending" or "Failed, reboot pending").ToList();
+        var waiting = names.Where(n => StatusOf(n) is DeviceStatus.RebootPending or DeviceStatus.FailedRebootPending).ToList();
         if (waiting.Count == 0) return;
         restartList.Items.Clear();
         foreach (var n in waiting) restartList.Items.Add(n, !ServerGuard.IsServer(n));   // servers start unticked
