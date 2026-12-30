@@ -53,30 +53,13 @@ static partial class DeviceStore
         bool hwChanged = !string.IsNullOrWhiteSpace(hwUuid) && !string.IsNullOrWhiteSpace(oldHw) && !oldHw.Equals(hwUuid, StringComparison.OrdinalIgnoreCase);
         if (adChanged || hwChanged)
         {
-            string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
-            ArchiveDir(RemoteJobs.PcFolder(host), Path.Combine(Repository.Repo, "_archived", $"{host}_{stamp}"));
-            ArchiveDir(Path.Combine(App.Data, "reports", host), Path.Combine(App.Data, "reports", "_archived", $"{host}_{stamp}"));
-            Database.Sql("DELETE FROM patches WHERE device=@p0", host);
-            Database.Sql("DELETE FROM outcome WHERE device=@p0", host);
-            Database.Sql("UPDATE devices SET status='New', os='', build='', lastscan='', note='', eol='', mac='', broadcast='', subnet='', ip='', loggeduser='', adguid=@p1, uuid=@p2 WHERE name=@p0",
-                host, adGuid ?? "", hwUuid ?? "");
-            Logger.Log(host, "Device identity changed; previous repo/report data archived and state reset");
-            Reports.Audit(host, "Device replaced", "Archived old data");
-            return;
+            var reason = adChanged ? $"AD objectGUID changed ({oldAd} -> {adGuid})" : $"Hardware UUID changed ({oldHw} -> {hwUuid})";
+            Logger.Log(host, $"Identity check REFUSED: {reason}. Remove and re-add the device if it was replaced.", "ERROR");
+            Reports.Audit(host, "Identity mismatch", reason, failed: true);
+            throw new InvalidOperationException($"Identity mismatch for {host}: {reason}. Job refused to avoid modifying the wrong PC. If this name was intentionally reused for a new PC, remove and re-add {host}.");
         }
         if (!string.IsNullOrWhiteSpace(adGuid) && string.IsNullOrWhiteSpace(oldAd)) { Database.Sql("UPDATE devices SET adguid=@p1 WHERE name=@p0", host, adGuid); Logger.Log(host, $"AD objectGUID recorded: {adGuid}"); }
         if (!string.IsNullOrWhiteSpace(hwUuid) && string.IsNullOrWhiteSpace(oldHw)) { Database.Sql("UPDATE devices SET uuid=@p1 WHERE name=@p0", host, hwUuid); Logger.Log(host, $"Hardware UUID recorded: {hwUuid}"); }
-    }
-
-    static void ArchiveDir(string src, string dst)
-    {
-        try
-        {
-            if (!Directory.Exists(src)) return;
-            Directory.CreateDirectory(Path.GetDirectoryName(dst));
-            Directory.Move(src, dst);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Logger.LogError("", $"Could not archive {src}", ex); }
     }
 
     // Factory reset. In the repository only files this app knows about, or with Microsoft's hashed names, are deleted.
