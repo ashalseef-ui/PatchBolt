@@ -79,7 +79,7 @@ static class JobRunner
             result ??= JobResult.Incomplete("Job ended without a result.");
             results[n] = result;
             ui.Track(n, task, cancelled ? "Stopped" : Label(result), result.Text);
-            ui.Say(n, result.Text, result.State == JobState.Failed);
+            ui.Say(n, result.Text, !cancelled && result.State != JobState.Done);
             Database.Sql("DELETE FROM jobs WHERE task=@p0 AND device=@p1", task, n);
         });
         return results;
