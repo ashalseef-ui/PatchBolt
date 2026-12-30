@@ -38,7 +38,9 @@ static class Theme
         try
         {
             using var s = typeof(Theme).Assembly.GetManifestResourceStream("patchbolt-logo.png");
-            return s == null ? null : Image.FromStream(s);
+            if (s == null) return null;
+            using var tmp = Image.FromStream(s);
+            return new Bitmap(tmp);
         }
         catch { return null; }
     }
