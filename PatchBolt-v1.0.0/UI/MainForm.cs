@@ -181,11 +181,11 @@ partial class MainForm : Form
         state.MouseHover += (_, _) => { if (Tips.Cut(state.Text, state.Font, state.Width)) Tips.Show(state.Owner, state.Text); };
         state.MouseLeave += (_, _) => Tips.Hide();
         BuildScale(more);
-        App.Progress = (s, pct) => BeginInvoke(() =>
+        App.Progress = (s, pct) => SafeBeginUi(() =>
         {
             if (cts != null && current != "") Track(current, "Download", "Running", s);
         });
-        App.Status = (host, s) => BeginInvoke(() =>
+        App.Status = (host, s) => SafeBeginUi(() =>
         {
             var row = workData.Rows.Cast<DataRow>().FirstOrDefault(r => (string)r["item"] == host && (string)r["status"] == "Running");
             if (row != null) row["detail"] = s;
