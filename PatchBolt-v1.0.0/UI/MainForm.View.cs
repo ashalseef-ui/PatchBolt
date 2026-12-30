@@ -63,7 +63,7 @@ partial class MainForm
 
         // Hide processing rows and messages that belong to devices not selected
         var others = names.Count == 0 ? new List<string>() : devices.Rows.Cast<DataGridViewRow>().Select(r => r.Cells["name"].Value.ToString())
-            .Except(names, StringComparer.OrdinalIgnoreCase).Select(n => $"'{n}'").ToList();
+            .Except(names, StringComparer.OrdinalIgnoreCase).Select(n => $"'{n.Replace("'", "''")}'").ToList();
         string Hide(string column) => others.Count == 0 ? "" : $"{column} NOT IN ({string.Join(",", others)})";
         workData.DefaultView.RowFilter = Hide("item");
         messageData.DefaultView.RowFilter = Hide("target");
