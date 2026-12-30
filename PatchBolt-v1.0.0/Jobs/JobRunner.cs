@@ -40,11 +40,21 @@ static class JobRunner
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    result = JobResult.Failed(Errors.Explain(ex));
-                    Logger.LogError(n, task + " failed", ex);
-                    if (setsStatus && !RemoteJobs.IsStillRunning(ex)) Database.Sql("UPDATE devices SET status='Failed', note=@p1 WHERE name=@p0", n, result.Text);
+                    bool unreachable = !ex.Data.Contains("installStarted") && IsUnreachable(ex);
+                    result = unreachable ? JobResult.Incomplete(Errors.Explain(ex)) : JobResult.Failed(Errors.Explain(ex));
+                    Logger.LogError(n, task + (unreachable ? " unreachable" : " failed"), ex);
+                    if (setsStatus && !RemoteJobs.IsStillRunning(ex))
+                        Database.Sql("UPDATE devices SET status=@p2, note=@p1 WHERE name=@p0", n, result.Text, unreachable ? "Unreachable" : "Failed");
                     // an install that started and then crashed or hung counts too
                     if (ex.Data.Contains("installStarted") && brake?.Record() == true) Braked();
+                    if (unreachable)
+                    {
+                        results[n] = result;
+                        ui.Track(n, task, "Unreachable", result.Text);
+                        ui.Say(n, result.Text, true);
+                        Database.Sql("DELETE FROM jobs WHERE task=@p0 AND device=@p1", task, n);
+                        return;
+                    }
                 }
             }
             finally
@@ -58,6 +68,13 @@ static class JobRunner
             Database.Sql("DELETE FROM jobs WHERE task=@p0 AND device=@p1", task, n);
         });
         return results;
+    }
+
+    internal static bool IsUnreachable(Exception ex)
+    {
+        if (ex is AggregateException { InnerException: { } inner }) ex = inner;
+        return ex is TimeoutException or SocketException
+            || (ex is Win32Exception w && w.NativeErrorCode is 53 or 64 or 67);
     }
 
     // The words shown in the status column
