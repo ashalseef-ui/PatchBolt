@@ -1,16 +1,7 @@
 $d = $PSScriptRoot
-function Write-KitLog($m) {
-  try {
-    $f = "$d\patchbolt.log"
-    if ((Test-Path $f) -and (Get-Item $f).Length -gt 1MB) { Move-Item $f "$f.1" -Force }
-    Add-Content $f "$(Get-Date -Format s)`treboot`t$m"
-  } catch { }
-}
 Write-KitLog 'started'
 try {
-  $pending = (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') -or
-             (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or
-             (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\Netlogon\JoinDomain')
+  $pending = Test-RebootPending
   $lastBoot = ''
   try { $lastBoot = (Get-WmiObject Win32_OperatingSystem).LastBootUpTime } catch { }
   $o = @{ ok = $true; pending = [bool]$pending; lastBoot = "$lastBoot" }
