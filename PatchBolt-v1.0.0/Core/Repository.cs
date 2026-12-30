@@ -17,6 +17,9 @@ static partial class Repository
     // Files we can install ourselves; anything else (such as .psf) is skipped by deploy
     public static bool Installable(string[] urls) =>
         urls.Length > 0 && urls.All(u => new[] { ".msu", ".cab", ".exe", ".msp" }.Contains(Path.GetExtension(new Uri(u).LocalPath).ToLower()));
+    // Fast top-level path check for the UI thread (no recursive scan or SHA-1 hashing)
+    public static string RepoFileFast(string url) => Path.Combine(Repo, Path.GetFileName(new Uri(url).LocalPath));
+
     // A good copy anywhere under the repository is reused; otherwise the file goes in the top folder
     public static string RepoFile(string url)
     {
