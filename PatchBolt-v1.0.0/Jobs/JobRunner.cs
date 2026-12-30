@@ -38,7 +38,7 @@ static class JobRunner
                 {
                     var run = Task.Run(() => job(n, token));
                     result = await (abandon ? run.WaitAsync(token) : run);   // Stop returns at once, even while connecting
-                    result ??= JobResult.Incomplete("Job ended without a result.");
+                    result = EnsureResult(result);
                     // only installs that ran and failed count; a PC that is off or unreachable does not
                     if (result.State == JobState.Failed && brake?.Record() == true) Braked();
                 }
@@ -79,7 +79,7 @@ static class JobRunner
             }
 
             // Never let a null result reach the dictionary or UI, even if a future path misses a catch.
-            result ??= JobResult.Incomplete("Job ended without a result.");
+            result = EnsureResult(result);
             results[n] = result;
             ui.Track(n, task, cancelled ? "Stopped" : Label(result), result.Text);
             ui.Say(n, result.Text, !cancelled && result.State != JobState.Done);
@@ -93,6 +93,8 @@ static class JobRunner
         }
         return results;
     }
+
+    internal static JobResult EnsureResult(JobResult result) => result ?? JobResult.Incomplete("Job ended without a result.");
 
     internal static bool IsUnreachable(Exception ex)
     {
