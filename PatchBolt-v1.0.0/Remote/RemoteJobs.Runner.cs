@@ -227,7 +227,7 @@ static partial class RemoteJobs
     class ScriptStoppedException : Exception { public ScriptStoppedException() : base("The script on the PC stopped without returning a result") { } }
 
     // Waits for the result file. Fails early if the task has ended without writing one.
-    static async Task WaitForResult(string result, Func<int> state, int minutes, CancellationToken ct, Action tick = null)
+    internal static async Task WaitForResult(string result, Func<int> state, int minutes, CancellationToken ct, Action tick = null)
     {
         var end = DateTime.UtcNow.AddMinutes(minutes);
         int idle = 0;
