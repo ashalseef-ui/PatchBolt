@@ -76,7 +76,7 @@ static partial class RemoteJobs
             dynamic def = ts.NewTask(0);
             // Never cut an install off half way: no time limit for jobs that change Windows, and unplugging does not stop a task
             bool installs = job is "deploy" or "msi" or "remove";
-            def.Settings.ExecutionTimeLimit = installs ? "PT0S" : "PT4H";
+            def.Settings.ExecutionTimeLimit = installs ? "PT8H" : "PT4H";
             def.Settings.DisallowStartIfOnBatteries = false;   // deploy and MSI refuse battery power themselves, with a clear message
             def.Settings.StopIfGoingOnBatteries = false;
             dynamic act = def.Actions.Create(0);
