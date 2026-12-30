@@ -96,16 +96,30 @@ partial class MainForm : IJobUi
         JobRunner.Each(this, names, task, brake == null ? Speed.Slots(parallel, speed) : Math.Min(8, Speed.Slots(parallel, speed)), ct, job,
             () => OfferWake(names, task, ct, wake), setsStatus, abandon, brake);
 
-    // Jobs report from worker threads
-    void IJobUi.Track(string item, string task, string status, string detail)
+    void SafeUi(Action a)
     {
-        if (InvokeRequired) Invoke(() => Track(item, task, status, detail));
-        else Track(item, task, status, detail);
+        if (IsDisposed || !IsHandleCreated) return;
+        try
+        {
+            if (InvokeRequired) Invoke(() => { if (!IsDisposed) a(); });
+            else a();
+        }
+        catch (ObjectDisposedException) { }
+        catch (InvalidOperationException) { }
     }
 
-    void IJobUi.Say(string target, string message, bool error)
+    void SafeBeginUi(Action a)
     {
-        if (InvokeRequired) Invoke(() => Say(target, message, error));
-        else Say(target, message, error);
+        if (IsDisposed || !IsHandleCreated) return;
+        try { BeginInvoke(() => { if (!IsDisposed) a(); }); }
+        catch (ObjectDisposedException) { }
+        catch (InvalidOperationException) { }
     }
+
+    // Jobs report from worker threads
+    void IJobUi.Track(string item, string task, string status, string detail) =>
+        SafeUi(() => Track(item, task, status, detail));
+
+    void IJobUi.Say(string target, string message, bool error) =>
+        SafeUi(() => Say(target, message, error));
 }
