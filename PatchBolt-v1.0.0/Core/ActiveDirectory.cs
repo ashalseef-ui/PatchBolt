@@ -82,7 +82,8 @@ static partial class ActiveDirectory
         {
             if (!known.Contains(pc.Name)) added++;
             Database.Sql("INSERT OR IGNORE INTO devices(name,status) VALUES(@p0,'New')", pc.Name);
-            DeviceStore.CheckIdentity(pc.Name, pc.AdGuid, null);
+            try { DeviceStore.CheckIdentity(pc.Name, pc.AdGuid, null); }
+            catch (InvalidOperationException ex) { Logger.Log(pc.Name, ex.Message, "ERROR"); continue; }
             Database.Sql("UPDATE devices SET os=COALESCE(NULLIF(os,''),@p1), grp=COALESCE(NULLIF(grp,''),@p2) WHERE name=@p0",
                 pc.Name, pc.Os, byOu ? pc.Ou : pc.Server ? "Servers" : "Workstations");
             Database.Sql("UPDATE devices SET ou=@p1 WHERE name=@p0", pc.Name, pc.Path);   // AD is the source for OUs
