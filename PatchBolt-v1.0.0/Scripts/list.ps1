@@ -1,11 +1,4 @@
 $d = $PSScriptRoot
-function Write-KitLog($m) {
-  try {
-    $f = "$d\patchbolt.log"
-    if ((Test-Path $f) -and (Get-Item $f).Length -gt 1MB) { Move-Item $f "$f.1" -Force }
-    Add-Content $f "$(Get-Date -Format s)`tlist`t$m"
-  } catch { }
-}
 Write-KitLog 'started'
 try {
   # Windows Update history holds the readable names and descriptions
