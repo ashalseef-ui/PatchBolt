@@ -103,8 +103,10 @@ partial class MainForm
         if (missing.DataSource is not DataTable t) return;
 
         var allMissing = t.Rows.Cast<DataRow>().ToList();
-        var criticalOrImportant = allMissing.Where(r => (string)r["severity"] is "Critical" or "Important").ToList();
-        var otherMissing = allMissing.Where(r => (string)r["severity"] is not "Critical" and not "Important").ToList();
+        var criticalOrImportant = allMissing.Where(r =>
+            (string)r["severity"] is "Critical" or "Important"
+            || ((string)r["severity"] == "Unspecified" && UpdateCategory.Of((string)r["title"]) is "Security / Cumulative" or "Servicing Stack")).ToList();
+        var otherMissing = allMissing.Except(criticalOrImportant).ToList();
 
         picked.Clear();
         // updates without an installable package are selected too, so the report names them as left out
@@ -129,9 +131,11 @@ partial class MainForm
             }
             else
             {
-                Track("Result", "Patch", "Done", "No Critical or Important updates");
-                Say("", "No changes required for Critical or Important updates. " +
-                    $"{otherMissing.Count} lower-severity update(s) remain — select them manually in Missing updates if you want them installed.");
+                bool hasUnspecified = otherMissing.Any(r => (string)r["severity"] == "Unspecified");
+                Track("Result", "Patch", hasUnspecified ? "Incomplete" : "Done",
+                    hasUnspecified ? $"{otherMissing.Count} update(s) without severity left unselected" : "No Critical or Important updates");
+                Say("", (hasUnspecified ? "Some updates have blank/Unspecified severity and were left unselected. " : "No changes required for Critical or Important updates. ") +
+                    $"{otherMissing.Count} update(s) remain — select them manually in Missing updates if you want them installed.", hasUnspecified);
             }
             return;
         }
