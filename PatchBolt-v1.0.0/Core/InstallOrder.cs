@@ -1,17 +1,14 @@
 // The order updates are installed in on one PC: servicing stack, Windows cumulative, .NET, others, definitions and tools last
 static class InstallOrder
 {
-    static bool Has(string title, string text) => title.Contains(text, StringComparison.OrdinalIgnoreCase);
-
-    public static int Rank(string title)
+    public static int Rank(string title) => UpdateCategory.Of(title) switch
     {
-        if (Has(title, "Servicing Stack")) return 0;
-        if (Has(title, ".NET")) return 2;
-        if (Has(title, "Defender") || Has(title, "Security Intelligence") || Has(title, "Malicious Software Removal")) return 4;
-        // newer Windows titles have no "Cumulative" in them, only the OS build: (KB1234567) (26100.1234)
-        if (Has(title, "Cumulative Update") || Has(title, "Monthly Quality Rollup") || Regex.IsMatch(title, @"\(KB\d+\)\s*\(\d{5}\.\d+\)")) return 1;
-        return 3;
-    }
+        UpdateCategory.ServicingStack => 0,
+        UpdateCategory.SecurityCumulative => 1,
+        UpdateCategory.DotNet => 2,
+        UpdateCategory.DefenderMsrt => 4,
+        _ => 3
+    };
 
     // If one of these fails, nothing further is installed on that PC
     public static bool Required(string title) => Rank(title) <= 1;
