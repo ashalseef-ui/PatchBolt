@@ -2,8 +2,15 @@ static partial class RemoteJobs
 {
     static readonly string RebootScript = LoadScript("reboot");
 
+    public static async Task<(bool Pending, string LastBoot)> RestartInfo(string host, CancellationToken ct)
+    {
+        var o = Check(await Remote(host, "reboot", RebootScript, _ => Task.CompletedTask, 10, true, ct));
+        string boot = o.TryGetProperty("lastBoot", out var b) ? b.GetString() ?? "" : "";
+        return (o.GetProperty("pending").GetBoolean(), boot);
+    }
+
     public static async Task<bool> RestartPending(string host, CancellationToken ct) =>
-        Check(await Remote(host, "reboot", RebootScript, _ => Task.CompletedTask, 10, true, ct)).GetProperty("pending").GetBoolean();
+        (await RestartInfo(host, ct)).Pending;
 }
 static partial class RemoteJobs
 {
