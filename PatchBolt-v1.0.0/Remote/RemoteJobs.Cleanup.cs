@@ -23,6 +23,8 @@ static partial class RemoteJobs
                     }
             if (taskFolder != null)
                 foreach (var name in ours) taskFolder.DeleteTask(name, 0);
+            if (HasOwnedTasks(ts))
+                return JobResult.Incomplete("A PatchBolt-owned scheduled task is still registered. Remote files were retained; cleanup remains pending.");
             var mine = held; held = null;
             if (!await CollectAndClean(host, folder, null, mine)) throw new IOException("Some files could not be removed. Cleanup is still pending");
             return JobResult.Done("Cleaned up");
@@ -62,7 +64,8 @@ static partial class RemoteJobs
                 Reports.Audit(host, "Force stop job", $"Failed: {problems.Count} task(s) not stopped or removed", failed: true);
                 return JobResult.Failed($"FAILED to stop or delete {problems.Count} task(s), so no files were removed: {string.Join("; ", problems)}");
             }
-            bool clean = true;
+            bool clean = !HasOwnedTasks(ts);
+            if (!clean) return JobResult.Incomplete("A PatchBolt-owned scheduled task remains registered. Remote files were retained; cleanup remains pending.");
             if (held != null)
             {
                 Database.Sql("INSERT OR IGNORE INTO cleanup VALUES(@p0)", host);
