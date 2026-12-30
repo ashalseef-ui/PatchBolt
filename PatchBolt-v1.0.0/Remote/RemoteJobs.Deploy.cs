@@ -107,8 +107,8 @@ static partial class RemoteJobs
         bool reboot = o.GetProperty("reboot").GetBoolean();
         // a failure must stay visible, even when another update on this PC needs a restart
         bool failed = o.GetProperty("failed").GetBoolean() || states.Contains(OutcomeStore.InstallFailed);
-        Database.Sql("UPDATE devices SET status=@p1 WHERE name=@p0", host, failed ? (reboot ? "Failed, reboot pending" : "Failed")
-            : reboot ? "Reboot pending" : skipped ? "Incomplete" : "Deployed, rescan");
+        Database.Sql("UPDATE devices SET status=@p1 WHERE name=@p0", host, failed ? (reboot ? DeviceStatus.FailedRebootPending : DeviceStatus.Failed)
+            : reboot ? DeviceStatus.RebootPending : skipped ? DeviceStatus.Incomplete : DeviceStatus.DeployedRescan);
         return new(string.Join("\n", notes) + (reboot ? "\nReboot required" : ""), failed ? JobState.Failed : skipped ? JobState.Incomplete : JobState.Done) { RestartNeeded = reboot };
     }
 }
