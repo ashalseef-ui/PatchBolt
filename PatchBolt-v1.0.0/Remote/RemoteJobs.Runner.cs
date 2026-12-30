@@ -5,10 +5,35 @@ static partial class RemoteJobs
     [DllImport("mpr.dll", CharSet = CharSet.Unicode)] static extern int WNetAddConnection2(NetResource r, string pass, string user, int flags);
     [DllImport("mpr.dll", CharSet = CharSet.Unicode)] static extern int WNetCancelConnection2(string name, int flags, bool force);
 
-    static string LoadScript(string name)
+    static string LoadRawScript(string name)
     {
         using var r = new StreamReader(typeof(App).Assembly.GetManifestResourceStream(name + ".ps1"));
         return r.ReadToEnd();
+    }
+
+    static readonly string CommonScript = LoadRawScript("common");
+
+    static string LoadScript(string name) => $"$__pkJob = '{name}'\n" + CommonScript + "\n" + LoadRawScript(name);
+
+    // Opens ADMIN$ SMB connection and connects Task Scheduler COM on the target PC
+    static (string Share, dynamic Root) ConnectRemote(string host)
+    {
+        var share = $@"\\{host}\ADMIN$";
+        int rc = WNetAddConnection2(new NetResource { Remote = share }, Session.User == "" ? null : Session.Pass, Session.User == "" ? null : Session.User, 0);
+        if (rc == 1219) throw new Exception($"Windows already has a connection to {host} with different credentials. Close it (net use /delete) and try again.");
+        if (rc != 0) throw new Win32Exception(rc);
+        try
+        {
+            dynamic ts = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
+            if (Session.User == "") ts.Connect(host);
+            else { var p = Session.User.Split('\\'); ts.Connect(host, p[^1], p.Length > 1 ? p[0] : "", Session.Pass); }
+            return (share, ts);
+        }
+        catch
+        {
+            WNetCancelConnection2(share, 0, false);
+            throw;
+        }
     }
 
     // Only administrators and Windows itself may read the folder (a job file can hold a site token)
@@ -37,10 +62,7 @@ static partial class RemoteJobs
         ct.ThrowIfCancellationRequested();
         try { using var tcp = new TcpClient(); await tcp.ConnectAsync(host, 445, ct).AsTask().WaitAsync(TimeSpan.FromSeconds(5), ct); }
         catch (TimeoutException) { throw new TimeoutException("No answer. The PC is off, asleep, not on this network, or a firewall blocks port 445."); }
-        var share = $@"\\{host}\ADMIN$";
-        int rc = WNetAddConnection2(new NetResource { Remote = share }, Session.User == "" ? null : Session.Pass, Session.User == "" ? null : Session.User, 0);
-        if (rc == 1219) throw new Exception($"Windows already has a connection to {host} with different credentials. Close it (net use /delete) and try again.");
-        if (rc != 0) throw new Win32Exception(rc);
+        var (share, ts) = ConnectRemote(host);
         bool clean = false;   // true when nothing of ours is running, so the PC can be tidied
         bool installStarted = false;
         FileStream held = null;
@@ -50,9 +72,6 @@ static partial class RemoteJobs
         string taskName = $"PatchBolt_{job}_{id}";
         try
         {
-            dynamic ts = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service"));
-            if (Session.User == "") ts.Connect(host);
-            else { var p = Session.User.Split('\\'); ts.Connect(host, p[^1], p.Length > 1 ? p[0] : "", Session.Pass); }
             dynamic root = ts.GetFolder("\\");
             Database.Sql("INSERT OR IGNORE INTO cleanup VALUES(@p0)", host);
             Directory.CreateDirectory(baseDir);
