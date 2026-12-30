@@ -29,6 +29,7 @@ static class JobRunner
             // Clear the old note before the job, not after, so a note written by this job (such as updates still missing) is kept
             var oldNote = Database.Sql("SELECT IFNULL(note,'') FROM devices WHERE name=@p0", n).Rows.Cast<DataRow>().Select(r => r[0].ToString()).FirstOrDefault() ?? "";
             Database.Sql("UPDATE devices SET note='' WHERE name=@p0", n);
+            bool cancelled = false;
             try
             {
                 try
@@ -38,7 +39,17 @@ static class JobRunner
                     // only installs that ran and failed count; a PC that is off or unreachable does not
                     if (result.State == JobState.Failed && brake?.Record() == true) Braked();
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (OperationCanceledException)
+                {
+                    // WaitAsync can finish before the underlying remote operation does. Record a
+                    // terminal UI/result state now, without claiming that an in-flight install stopped.
+                    cancelled = true;
+                    result = JobResult.Incomplete(abandon
+                        ? "Stopped by user. The remote operation may still be finishing; check the PC before retrying."
+                        : "Stopped by user.");
+                    Logger.Log(n, task + " stopped by user");
+                }
+                catch (Exception ex)
                 {
                     bool unreachable = !ex.Data.Contains("installStarted") && IsUnreachable(ex);
                     result = unreachable ? JobResult.Incomplete(Errors.Explain(ex)) : JobResult.Failed(Errors.Explain(ex));
@@ -59,12 +70,16 @@ static class JobRunner
             }
             finally
             {
-                // a job that failed or was stopped, and wrote no note of its own, leaves the old one
-                if (result == null || result.State == JobState.Failed) Database.Sql("UPDATE devices SET note=@p1 WHERE name=@p0 AND IFNULL(note,'')=''", n, oldNote);
+                // A cancelled/failed job that wrote no note of its own keeps the previous device note.
+                if (result == null || result.State != JobState.Done)
+                    Database.Sql("UPDATE devices SET note=@p1 WHERE name=@p0 AND IFNULL(note,'')=''", n, oldNote);
             }
+
+            // Never let a null result reach the dictionary or UI, even if a future path misses a catch.
+            result ??= JobResult.Incomplete("Job ended without a result.");
             results[n] = result;
-            ui.Track(n, task, Label(result), result.Text);
-            ui.Say(n, result.Text, result.State != JobState.Done);
+            ui.Track(n, task, cancelled ? "Stopped" : Label(result), result.Text);
+            ui.Say(n, result.Text, result.State == JobState.Failed);
             Database.Sql("DELETE FROM jobs WHERE task=@p0 AND device=@p1", task, n);
         });
         return results;
