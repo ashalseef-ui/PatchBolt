@@ -32,24 +32,13 @@ static partial class Catalog
         return (id, page);
     }
 
-    // Exact title match first; if the catalog wording differs slightly, fall back to matching KB + architecture (x64/arm64)
+    // The catalog entry whose title matches exactly (after HTML decoding and whitespace normalization), or null
     internal static string MatchId(string page, string title)
     {
-        var entries = Regex.Matches(page, @"<a\s+id=['""]([0-9a-fA-F-]{36})_link['""][^>]*>(.*?)</a>", RegexOptions.Singleline)
-            .Select(m => (Id: m.Groups[1].Value, Title: WebUtility.HtmlDecode(m.Groups[2].Value).Trim()))
-            .ToList();
-        var exact = entries.FirstOrDefault(e => e.Title.Equals(title.Trim(), StringComparison.OrdinalIgnoreCase));
-        if (exact.Id != null) return exact.Id;
-
-        var kbMatch = Regex.Match(title, @"KB\d+", RegexOptions.IgnoreCase);
-        if (!kbMatch.Success) return null;
-        string kb = kbMatch.Value;
-        string arch = title.Contains("arm64", StringComparison.OrdinalIgnoreCase) ? "arm64"
-            : title.Contains("x64", StringComparison.OrdinalIgnoreCase) ? "x64"
-            : title.Contains("x86", StringComparison.OrdinalIgnoreCase) ? "x86" : "";
-        return entries.FirstOrDefault(e =>
-            e.Title.Contains(kb, StringComparison.OrdinalIgnoreCase)
-            && (arch == "" || e.Title.Contains(arch, StringComparison.OrdinalIgnoreCase))).Id;
+        static string Norm(string s) => Regex.Replace(WebUtility.HtmlDecode(s ?? "").Trim(), @"\s+", " ");
+        var want = Norm(title);
+        return Regex.Matches(page, @"<a\s+id=['""]([0-9a-fA-F-]{36})_link['""][^>]*>(.*?)</a>", RegexOptions.Singleline)
+            .FirstOrDefault(m => Norm(m.Groups[2].Value).Equals(want, StringComparison.OrdinalIgnoreCase))?.Groups[1].Value;
     }
 
     // Download links from the catalog's dialog page; prerequisite packages install first
