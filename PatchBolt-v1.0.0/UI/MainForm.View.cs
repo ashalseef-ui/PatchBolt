@@ -32,7 +32,7 @@ partial class MainForm
         loading = true;
         var dt = Grids.Typed(Database.Sql(@"SELECT d.name, d.status, (SELECT COUNT(*) FROM patches p WHERE p.device=d.name) AS missing,
             (SELECT SUM(size) FROM patches p WHERE p.device=d.name) AS size, (SELECT COUNT(*) FROM patches p WHERE p.device=d.name AND p.size IS NULL) AS size_unknown, CASE WHEN EXISTS(SELECT 1 FROM cleanup c WHERE c.device=d.name) THEN 'Pending' ELSE '' END AS cleanup, d.os, d.lastscan,
-            CASE WHEN IFNULL(d.note,'')<>'' THEN d.note WHEN EXISTS(SELECT 1 FROM outcome o WHERE o.device=d.name) THEN (SELECT SUM(CASE WHEN o.checked='verified' THEN 1 ELSE 0 END) || '/' || COUNT(*) || ' verified' FROM outcome o WHERE o.device=d.name) ELSE '' END AS note,
+            CASE WHEN IFNULL(d.note,'')<>'' THEN d.note WHEN IFNULL(d.eol,'')<>'' THEN d.eol WHEN EXISTS(SELECT 1 FROM outcome o WHERE o.device=d.name) THEN (SELECT SUM(CASE WHEN o.checked='verified' THEN 1 ELSE 0 END) || '/' || COUNT(*) || ' verified' FROM outcome o WHERE o.device=d.name) ELSE '' END AS note,
             d.mac, d.grp, d.ou, d.subnet, d.role, d.build, d.location, d.memberof, d.adgroups FROM devices d ORDER BY d.name"));
         dt.Columns.Add("select", typeof(bool)).SetOrdinal(0);
         foreach (DataRow r in dt.Rows) r["select"] = keep.Contains(r["name"].ToString());
@@ -40,7 +40,13 @@ partial class MainForm
         if (devices.DataSource is DataTable list) { FillFilters(list); FilterDevices(list); }
         Reselect(keep);
         loading = false;
-        var c = Database.Sql("SELECT COUNT(*), SUM(status='Compliant'), SUM(status='Missing patches'), SUM(status IN ('Reboot pending','Deployed, rescan','Incomplete')), SUM(status IN ('Failed','Failed, reboot pending')) FROM devices").Rows[0];
+        var staleCutoff = DateTime.Now.AddDays(-Reports.StaleDays).ToString("yyyy-MM-dd HH:mm");
+        var c = Database.Sql(@"SELECT COUNT(*),
+            SUM(status='Compliant' AND IFNULL(eol,'')='' AND lastscan>=@p0),
+            SUM(status='Missing patches'),
+            SUM(status IN ('Reboot pending','Deployed, rescan','Incomplete')),
+            SUM(status IN ('Failed','Failed, reboot pending'))
+            FROM devices", staleCutoff).Rows[0];
         SetChips(c[0], c[1], c[2], c[3], c[4]);
         RefreshSelection();
     }
