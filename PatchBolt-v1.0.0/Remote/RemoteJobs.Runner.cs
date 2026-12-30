@@ -43,7 +43,7 @@ static partial class RemoteJobs
     // Legacy root-level PatchBolt/PatchKit-looking tasks are deliberately never modified.
     static dynamic GetPatchBoltTaskFolder(dynamic service, bool create)
     {
-        dynamic root = service.GetFolder("\\\\");
+        dynamic root = service.GetFolder("\\");
         foreach (dynamic folder in root.GetFolders(0))
             if (string.Equals((string)folder.Name, PatchBoltTaskFolderName, StringComparison.Ordinal))
                 return folder;
@@ -158,7 +158,7 @@ static partial class RemoteJobs
             {
                 // never kill a running install
                 clean = finished || stoppable;
-                if (finished || stoppable) try { task.Stop(0); root.DeleteTask(taskName, 0); } catch { }
+                if (finished || stoppable) try { task.Stop(0); taskFolder.DeleteTask(taskName, 0); } catch { }
             }
             var output = File.ReadAllText(result);
             try
@@ -258,7 +258,7 @@ static partial class RemoteJobs
         Get-ChildItem $PSScriptRoot -ErrorAction SilentlyContinue |
           Where-Object { $_.Name -notlike 'patchbolt.log*' -and $_.Name -ne '{{job}}.json' } |
           Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-        schtasks.exe /delete /tn {{taskName}} /f 2>&1 | Out-Null
+        schtasks.exe /delete /tn '\PatchBolt\{{taskName}}' /f 2>&1 | Out-Null
         """;
 
     public static string PcFolder(string host) => Path.Combine(Repository.Repo, string.Concat(host.Split(Path.GetInvalidFileNameChars())));
