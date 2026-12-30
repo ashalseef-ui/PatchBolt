@@ -58,7 +58,7 @@ static partial class DeviceStore
             ArchiveDir(Path.Combine(App.Data, "reports", host), Path.Combine(App.Data, "reports", "_archived", $"{host}_{stamp}"));
             Database.Sql("DELETE FROM patches WHERE device=@p0", host);
             Database.Sql("DELETE FROM outcome WHERE device=@p0", host);
-            Database.Sql("UPDATE devices SET status='New', os='', build='', lastscan='', note='', mac='', broadcast='', subnet='', ip='', loggeduser='', adguid=@p1, uuid=@p2 WHERE name=@p0",
+            Database.Sql("UPDATE devices SET status='New', os='', build='', lastscan='', note='', eol='', mac='', broadcast='', subnet='', ip='', loggeduser='', adguid=@p1, uuid=@p2 WHERE name=@p0",
                 host, adGuid ?? "", hwUuid ?? "");
             Logger.Log(host, "Device identity changed; previous repo/report data archived and state reset");
             Reports.Audit(host, "Device replaced", "Archived old data");
