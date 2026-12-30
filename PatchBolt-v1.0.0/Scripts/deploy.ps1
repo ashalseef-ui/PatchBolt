@@ -83,6 +83,7 @@ try {
       $checkpoint = $files.Count -gt 1 -and [int]$os.BuildNumber -ge 26100 -and -not ($files | Where-Object { $_ -notlike '*.msu' })
       if ($checkpoint) { $files = @($files[-1]) }
       $restartNeeded = $false
+      $applied = 0; $notApplicable = 0
       foreach ($f in $files) {
         $p = "$inst\$f"
         if ($checkpoint) { $exe = 'dism.exe'; $a = "/online /add-package /packagepath:`"$p`" /quiet /norestart" }
@@ -96,11 +97,15 @@ try {
           Start-Sleep 60
           $code = Invoke-Installer $exe $a $label
         }
-        if ($code -eq 3010 -or $code -eq 1641) { $reboot = $true; $restartNeeded = $true }
-        elseif ($code -ne 0 -and $code -ne 2359302) {
+        if ($code -eq 3010 -or $code -eq 1641) { $reboot = $true; $restartNeeded = $true; $applied++ }
+        elseif ($code -eq 0 -or $code -eq 2359302) { $applied++ }
+        elseif ($code -eq -2145124329 -or $code -eq -2146498530) {
+          # Multi-file updates (e.g. .NET 4.8 + 4.8.1): try remaining files instead of aborting
+          $notApplicable++
+          Write-KitLog "$f does not apply (code $code); checking remaining files"
+        }
+        else {
           $why = @{
-            '-2145124329' = 'this update does not apply to this PC'
-            '-2146498530' = 'this update does not apply to this PC'
             '-2147023293' = 'fatal error (0x80070643) — check Recovery partition space or run DISM /RestoreHealth'
             '-2146498270' = 'update failed (0x800f0922) — check disk/System Reserved space, VPN, or pending reboot'
             '-2146498529' = 'missing source files (0x800f081f) — component store corrupted, run DISM /RestoreHealth'
@@ -115,9 +120,17 @@ try {
           }["$code"]
           throw "$f failed: $(if ($why) { $why } else { 'installer error' }) (code $code)" }
       }
-      $log += "OK      $($item.title)"
-      Add-Result $item.title 'ok' $(if ($restartNeeded) { 'restart needed' } else { 'installed' })
-      Write-KitLog "OK $($item.title)"
+      if ($applied -eq 0 -and $notApplicable -gt 0) {
+        $log += "SKIPPED (does not apply)  $($item.title)"
+        Add-Result $item.title 'skipped' 'does not apply to this PC'
+        Write-KitLog "SKIPPED (does not apply) $($item.title)"
+      } else {
+        $detail = if ($restartNeeded) { 'restart needed' } else { 'installed' }
+        if ($notApplicable -gt 0) { $detail += " ($notApplicable variant skipped: not applicable)" }
+        $log += "OK      $($item.title)"
+        Add-Result $item.title 'ok' $detail
+        Write-KitLog "OK $($item.title)"
+      }
     } catch {
       $detail = "$_"
       if ($item.title -match '(KB\d+)') {
