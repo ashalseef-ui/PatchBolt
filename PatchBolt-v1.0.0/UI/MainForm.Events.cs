@@ -7,15 +7,23 @@ partial class MainForm
         messages.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
         messages.CellDoubleClick += (_, e) => { if (e.RowIndex >= 0) Dialogs.Alert(this, "Message", messages.Rows[e.RowIndex].Cells["message"].Value.ToString()); };
         messages.CellFormatting += (_, e) => { if (e.RowIndex >= 0 && messages.Rows[e.RowIndex].Cells["level"].Value?.ToString() == "ERROR") e.CellStyle.ForeColor = Theme.Bad; };
+        bool sorting = false;
         devices.ReadOnly = false;
-        devices.CurrentCellDirtyStateChanged += (_, _) => { if (devices.IsCurrentCellDirty) devices.CommitEdit(DataGridViewDataErrorContexts.Commit); };
-        devices.CellValueChanged += (_, e) =>
+        devices.CellMouseDown += (_, e) =>
         {
-            if (loading || e.RowIndex < 0 || !devices.Columns.Contains("select") || devices.Columns[e.ColumnIndex].Name != "select") return;
+            if (e.RowIndex < 0 && e.ColumnIndex >= 0) { beforeSort = Selected(); sorting = loading = true; return; }
+            if (e.Button != MouseButtons.Left || e.RowIndex < 0 || !devices.Columns.Contains("select") || devices.Columns[e.ColumnIndex].Name != "select") return;
+            // Toggle only this row's checkbox/selection without WinForms wiping the other selected rows
+            var row = devices.Rows[e.RowIndex];
+            bool next = !row.Selected;
             loading = true;
-            devices.Rows[e.RowIndex].Selected = devices.Rows[e.RowIndex].Cells["select"].Value is true;
-            loading = false;
-            RefreshSelection();
+            BeginInvoke(() =>
+            {
+                row.Selected = next;
+                row.Cells["select"].Value = next;
+                loading = false;
+                RefreshSelection();
+            });
         };
         devices.SelectionChanged += (_, _) =>
         {
@@ -28,8 +36,7 @@ partial class MainForm
             }
             RefreshSelection();
         };
-        devices.CellMouseDown += (_, e) => { if (e.RowIndex < 0 && e.ColumnIndex >= 0) { beforeSort = Selected(); loading = true; } };
-        devices.MouseUp += (_, _) => { if (loading) BeginInvoke(() => { Reselect(beforeSort); loading = false; RefreshSelection(); }); };
+        devices.MouseUp += (_, _) => { if (sorting) BeginInvoke(() => { Reselect(beforeSort); sorting = loading = false; RefreshSelection(); }); };
         missing.ColumnHeaderMouseClick += (_, e) =>
         {
             if (e.Button != MouseButtons.Left || missing.Columns[e.ColumnIndex].Name != "severity" || missing.DataSource is not DataTable t) return;
