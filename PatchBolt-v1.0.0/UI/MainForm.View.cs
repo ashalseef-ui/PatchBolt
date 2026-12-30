@@ -167,7 +167,7 @@ partial class MainForm
         login.Text = Session.LoggedIn ? "Logout" + (Session.User == "" ? "" : $" ({Session.User})") : "Login";
         login.Enabled = adImport.Enabled = groupMenu.Enabled = add.Enabled = repo.Enabled = clear.Enabled = audit.Enabled = idle;
         SmartButtons(idle, on);
-        wakeSetup.Enabled = msi.Enabled = on && chosen > 0;
+        msi.Enabled = on && chosen > 0;
         setMac.Enabled = on && chosen == 1;
         show.Enabled = on && Session.LoggedIn && chosen == 1;
         var missingTable = missing.DataSource as DataTable;
