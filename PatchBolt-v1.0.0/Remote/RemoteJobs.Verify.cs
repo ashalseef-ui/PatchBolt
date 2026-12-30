@@ -35,7 +35,7 @@ static partial class RemoteJobs
                 await Task.Delay(3000, ct);
             }
         }
-        await Until(false, 10, "Waiting for the PC to shut down...", "The PC never went offline, so the restart did not happen");
+        await Until(false, 15, "Waiting for the PC to shut down...", "The PC never went offline, so the restart did not happen");
         await Until(true, 20, "Restarting. Waiting for the PC to come back...", "The PC did not come back within 20 minutes. Check it in person");
         App.Status(host, "Back online, letting Windows finish starting...");
         await Task.Delay(TimeSpan.FromSeconds(60), ct);
