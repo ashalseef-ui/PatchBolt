@@ -104,29 +104,4 @@ partial class MainForm
     }
 
     string FilterText() => string.Join(" AND ", combos.Select(c => (c.SelectedItem as Choice)?.Where).Where(w => !string.IsNullOrEmpty(w)).Select(w => $"({w})"));
-
-    // Subnets come from DNS. Shown as /24, which is an assumption about the network.
-    async Task FindSubnets(CancellationToken ct)
-    {
-        var names = Database.Sql("SELECT name FROM devices").Rows.Cast<DataRow>().Select(r => r[0].ToString()).ToList();
-        state.Text = $"Looking up subnets for {names.Count} devices...";
-        Track("Subnets", "Find subnets", "Running", $"Looking up {names.Count} devices");
-        using var gate = new SemaphoreSlim(32);
-        var found = await Task.WhenAll(names.Select(async name =>
-        {
-            await gate.WaitAsync(ct);
-            try
-            {
-                var ip = (await Dns.GetHostAddressesAsync(name, ct).WaitAsync(TimeSpan.FromSeconds(5), ct)).FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork);
-                var b = ip?.GetAddressBytes();
-                return (name, subnet: b == null ? null : $"{b[0]}.{b[1]}.{b[2]}.0/24");
-            }
-            catch (Exception ex) when (ex is SocketException or TimeoutException or ArgumentException) { return (name, subnet: (string)null); }
-            finally { gate.Release(); }
-        }));
-        foreach (var (name, subnet) in found.Where(f => f.subnet != null)) Database.Sql("UPDATE devices SET subnet=@p1 WHERE name=@p0", name, subnet);
-        Say("", $"Subnets found for {found.Count(f => f.subnet != null)} of {names.Count} devices");
-        Track("Subnets", "Find subnets", "Done", $"Found {found.Count(f => f.subnet != null)} of {names.Count}");
-        Reload();
-    }
 }
