@@ -9,8 +9,8 @@ partial class MainForm
         var rows = devices.SelectedRows.Cast<DataGridViewRow>().ToList();
         int chosen = rows.Count;
         int Count(params string[] statuses) => rows.Count(r => statuses.Contains(Cell(r, "status")));
-        int pending = Count("Reboot pending", "Failed, reboot pending");
-        int unchecked_ = pending + Count("Deployed, rescan", "Incomplete");
+        int pending = Count(DeviceStatus.RebootPending, DeviceStatus.FailedRebootPending);
+        int unchecked_ = pending + Count(DeviceStatus.DeployedRescan, DeviceStatus.Incomplete);
         int wakeable = rows.Count(r => Cell(r, "mac") != "");
         var ticked = Picked();
         int toGet = ticked.Count(r => (string)r["repo"] == "Not downloaded");
@@ -26,7 +26,7 @@ partial class MainForm
             : toGet > 0 ? download
             : toInstall > 0 ? deploy
             : rows.Any(r => Cell(r, "lastscan") == "") ? scan
-            : Count("Missing patches") > 0 ? patch
+            : Count(DeviceStatus.MissingPatches) > 0 ? patch
             : null;
 
         void Set(ToolStripButton b, string text, bool enabled, int count, string reason, string look = "outline")
