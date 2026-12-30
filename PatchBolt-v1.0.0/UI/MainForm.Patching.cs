@@ -335,7 +335,6 @@ partial class MainForm
         });
     }
 
-    async Task EnableWake(CancellationToken ct)
     {
         var names = Selected();
         if (names.Count == 0) { Say("", "Select devices first"); return; }
