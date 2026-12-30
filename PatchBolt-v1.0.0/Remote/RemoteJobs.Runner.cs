@@ -244,7 +244,7 @@ static partial class RemoteJobs
               Remove-Item (Join-Path (Split-Path $PSScriptRoot -Parent) 'install'), (Join-Path (Split-Path $PSScriptRoot -Parent) 'wsusscn2.cab') -Recurse -Force -ErrorAction SilentlyContinue
               ConvertTo-Json -InputObject @{ ok = $false; identityMismatch = $true; error = $__pkMsg; computerName = $__pkActual; domain = $__pkActualDomain } | Set-Content "$PSScriptRoot\{{job}}.tmp" -Encoding UTF8
               Move-Item "$PSScriptRoot\{{job}}.tmp" "$PSScriptRoot\{{job}}.json" -Force
-              schtasks.exe /delete /tn '\\PatchBolt\\{{taskName}}' /f 2>&1 | Out-Null
+              schtasks.exe /delete /tn '\PatchBolt\{{taskName}}' /f 2>&1 | Out-Null
               exit 1
             }
 
