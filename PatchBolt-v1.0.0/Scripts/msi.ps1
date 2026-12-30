@@ -31,6 +31,10 @@ try {
     $min = [int][math]::Floor($watch.Elapsed.TotalMinutes)
     $line = "Installing $($job.file) | msiexec.exe (PID $($proc.Id)) running $min min"
     if ($kids) { $line += " | child processes: $(@($kids | ForEach-Object { $_.Name } | Sort-Object -Unique) -join ', ')" }
+    if ($min -ge 360) {
+      Write-KitLog "$($job.file) exceeded 360 minutes; stopping wait without killing installer"
+      throw "$($job.file) stopped waiting after $min minutes (still running on PC). Check this PC manually."
+    }
     if ($min -ge 30) { $line += ' | TAKING UNUSUALLY LONG, check this PC' }
     Set-Content "$d\progress.txt" $line -ErrorAction SilentlyContinue
   }
