@@ -1,6 +1,6 @@
 static partial class App
 {
-    public static readonly string Data = Path.Combine(AppContext.BaseDirectory, "data");
+    public static readonly string Data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PatchBolt");
     public static string Warning = "";
     public static Action<string, int> Progress = (_, _) => { };
     public static Action<string, string> Status = (_, _) => { };
@@ -19,19 +19,35 @@ static partial class App
     {
         var acl = new DirectorySecurity();
         acl.SetAccessRuleProtection(true, false);
-        foreach (var entry in new[]
+        var rules = new[]
         {
-            (WellKnownSidType.LocalSystemSid, FileSystemRights.FullControl),
-            (WellKnownSidType.BuiltinAdministratorsSid, FileSystemRights.FullControl),
-            (WellKnownSidType.AuthenticatedUserSid, FileSystemRights.Modify)
-        })
-            acl.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(entry.Item1, null), entry.Item2,
-                InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            (new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), FileSystemRights.FullControl),
+            (new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), FileSystemRights.FullControl),
+            (System.Security.Principal.WindowsIdentity.GetCurrent().User, FileSystemRights.FullControl)
+        };
+        foreach (var entry in rules)
+            if (entry.Item1 != null)
+                acl.AddAccessRule(new FileSystemAccessRule(entry.Item1, entry.Item2,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
         new DirectoryInfo(path).SetAccessControl(acl);
+    }
+
+    static void CopyLegacyData(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (var file in Directory.GetFiles(source))
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)), false);
+        foreach (var dir in Directory.GetDirectories(source))
+            CopyLegacyData(dir, Path.Combine(destination, Path.GetFileName(dir)));
     }
 
     public static void Init()
     {
+        // Move the old install-folder state into per-user LocalAppData once. Keep the source as a
+        // recovery copy; do not delete credentials or the existing database during migration.
+        var legacy = Path.Combine(AppContext.BaseDirectory, "data");
+        if (!Directory.Exists(Data) && Directory.Exists(legacy))
+            CopyLegacyData(legacy, Data);
         Directory.CreateDirectory(Data);
         SecureDataDirectory(Data);
         var saved = Path.Combine(Data, "repo.txt");
