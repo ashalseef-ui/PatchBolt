@@ -203,7 +203,6 @@ partial class MainForm
         Rib(dep, "Deploy selected", () => deploy.PerformClick(), "primary");
         dep.Items.Add(new ToolStripSeparator());
         Rib(dep, "Install MSI...", () => msi.PerformClick());
-        Rib(dep, "Enable wake...", () => wakeSetup.PerformClick());
         Rib(dep, "Set MAC...", () => setMac.PerformClick());
         dep.Items.Add(new ToolStripSeparator());
         Rib(dep, "Clean up leftovers", CleanNow);
